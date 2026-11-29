@@ -1,7 +1,10 @@
 package com.click.lightmemo.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -62,6 +65,8 @@ import top.yukonga.miuix.kmp.icon.basic.ArrowRight
 import top.yukonga.miuix.kmp.icon.os4.Close
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
+private const val COMPONENT_EXPANSION_DURATION_MS = 200
+
 @Composable
 internal fun DishResultCard(
     dish: RecognizedDish,
@@ -81,7 +86,7 @@ internal fun DishResultCard(
     // ArrowRight 默认向右；展开时逆时针 90°（向上），收起再转 180°（向下）
     val expandIconRotation by animateFloatAsState(
         targetValue = if (expanded) -90f else 90f,
-        animationSpec = tween(durationMillis = 200),
+        animationSpec = tween(durationMillis = COMPONENT_EXPANSION_DURATION_MS),
         label = "expandIconRotation",
     )
 
@@ -188,7 +193,17 @@ internal fun DishResultCard(
                 }
             }
 
-            if (expanded) {
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically(
+                    expandFrom = Alignment.Top,
+                    animationSpec = tween(durationMillis = COMPONENT_EXPANSION_DURATION_MS),
+                ),
+                exit = shrinkVertically(
+                    shrinkTowards = Alignment.Top,
+                    animationSpec = tween(durationMillis = COMPONENT_EXPANSION_DURATION_MS),
+                ),
+            ) {
                 Column(
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(0.dp),
@@ -200,7 +215,7 @@ internal fun DishResultCard(
                             onRemove = onRemoveComponent,
                             onNameClick = onReplaceComponent,
                             selected = selectedComponentId == component.id,
-                            enabled = enabled,
+                            enabled = enabled && expanded,
                         )
                     }
                     dish.children.forEach { child ->
@@ -220,7 +235,7 @@ internal fun DishResultCard(
                                 onRemove = onRemoveComponent,
                                 onNameClick = onReplaceComponent,
                                 selected = selectedComponentId == component.id,
-                                enabled = enabled,
+                                enabled = enabled && expanded,
                             )
                         }
                     }

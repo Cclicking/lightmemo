@@ -336,10 +336,6 @@ fun AddFoodRoute(
                 )
 
                 is AddStep.ManualEdit -> {
-                    val calorieTarget = settings.dailyCalorieTarget
-                    val proteinTarget = settings.effectiveProteinG.takeIf { it > 0f } ?: AddFoodProteinTarget
-                    val carbsTarget = settings.effectiveCarbsG.takeIf { it > 0f } ?: AddFoodCarbsTarget
-                    val fatTarget = settings.effectiveFatG.takeIf { it > 0f } ?: AddFoodFatTarget
 
                     ManualEditContent(
                         padding = contentPadding,
@@ -352,10 +348,7 @@ fun AddFoodRoute(
                         defaultMinuteOfDay = state.mealMinuteOfDay,
                         defaultNote = state.note,
                         defaultTags = state.selectedTags,
-                        calorieTarget = calorieTarget,
-                        proteinTarget = proteinTarget,
-                        carbsTarget = carbsTarget,
-                        fatTarget = fatTarget,
+                        targetsForDate = { settings.targetsForDate(it) },
                         palette = palette,
                         draftDatabaseSearch = state.draftDatabaseSearch,
                         saving = state.saving,
@@ -385,10 +378,6 @@ fun AddFoodRoute(
                 )
 
                 is AddStep.PresetEdit -> {
-                    val calorieTarget = settings.dailyCalorieTarget
-                    val proteinTarget = settings.effectiveProteinG.takeIf { it > 0f } ?: AddFoodProteinTarget
-                    val carbsTarget = settings.effectiveCarbsG.takeIf { it > 0f } ?: AddFoodCarbsTarget
-                    val fatTarget = settings.effectiveFatG.takeIf { it > 0f } ?: AddFoodFatTarget
                     val preset = step.preset
                     val presetExists = state.presets.any { it.id == preset.id }
 
@@ -403,10 +392,7 @@ fun AddFoodRoute(
                         defaultMinuteOfDay = state.mealMinuteOfDay,
                         defaultNote = "",
                         defaultTags = emptySet(),
-                        calorieTarget = calorieTarget,
-                        proteinTarget = proteinTarget,
-                        carbsTarget = carbsTarget,
-                        fatTarget = fatTarget,
+                        targetsForDate = { settings.targetsForDate(it) },
                         palette = palette,
                         draftDatabaseSearch = state.draftDatabaseSearch,
                         saving = state.saving,
@@ -479,6 +465,7 @@ fun AddFoodRoute(
                     ReviewContent(
                         padding = contentPadding,
                         result = step.result,
+                        targets = settings.targetsForDate(state.targetDateEpochDay),
                         recognizing = state.recognizing || state.saving,
                         recognitionStage = state.recognitionStage,
                         replacingDishId = state.replacingDishId,

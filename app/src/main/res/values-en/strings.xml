@@ -5,6 +5,9 @@
     <string name="nav_stats">Stats</string>
     <string name="nav_mine">Me</string>
     <string name="nav_settings">Settings</string>
+    <string name="teaching_repeat_record">Tap to log this again</string>
+    <string name="teaching_add_preset">Tap to add this to presets</string>
+    <string name="teaching_replace_recognized_food">Tap a dish or ingredient name to replace it</string>
     <string name="recognition_notification_channel">Food recognition</string>
     <string name="shortcut_camera">Camera</string>
     <string name="shortcut_camera_long">Snap food and recognize calories</string>

@@ -136,7 +136,7 @@ object FoodWidgets {
         val totals = logs.groupBy { it.dateEpochDay }.mapValues { (_, items) -> items.fold(Nutrition()) { a, b -> a + b.nutrition } }
         val total = totals[today.toEpochDay()] ?: Nutrition()
         val feedback = app.recommendationRepository.feedback.catch { emit(emptyList()) }.first()
-        val candidates = recommendations(logs, settings, presets, total, feedback)
+        val candidates = recommendations(logs, settings, presets, total, feedback, today)
         val manager = AppWidgetManager.getInstance(context)
         val preferences = WidgetPreferences(context)
         instances.forEach { (id, kind) ->
@@ -158,19 +158,21 @@ object FoodWidgets {
         }
     }
 
-    private fun recommendations(logs: List<FoodLog>, settings: AppSettings, presets: List<PresetFood>, total: Nutrition, feedback: List<RecommendationFeedbackEntity>): List<DishRecommendation> {
+    private fun recommendations(logs: List<FoodLog>, settings: AppSettings, presets: List<PresetFood>, total: Nutrition,
+        feedback: List<RecommendationFeedbackEntity>, today: LocalDate): List<DishRecommendation> {
         val recorded = logs.filter { it.name.isNotBlank() }.groupBy { it.name.trim() }.map { (name, items) ->
             val latest = items.maxBy { it.createdAtMillis }
             PresetFood("recorded:$name", name, latest.grams.coerceAtLeast(1.0), "历史记录", latest.nutrition, latest.components)
         }
+        val targets = settings.targetsForDate(today.toEpochDay())
         return RecommendationEngine.rank(RecommendationContext(
-            todayNutrition = total, target = settings.dailyCalorieTarget.toDouble(),
-            proteinTarget = (settings.effectiveProteinG.takeIf { it > 0 } ?: 120f).toDouble(),
-            carbsTarget = (settings.effectiveCarbsG.takeIf { it > 0 } ?: 250f).toDouble(),
-            fatTarget = (settings.effectiveFatG.takeIf { it > 0 } ?: 60f).toDouble(),
+            todayNutrition = total, target = targets.calories.toDouble(),
+            proteinTarget = targets.proteinG.toDouble(),
+            carbsTarget = targets.carbsG.toDouble(),
+            fatTarget = targets.fatG.toDouble(),
             presets = DefaultRecommendationFoods + DefaultPresetFoods + presets, recordedFoods = recorded,
             foodFrequency = logs.groupingBy { normalizeFoodName(it.name) }.eachCount(),
-            recentFoodNames = logs.filter { it.dateEpochDay in LocalDate.now().minusDays(14).toEpochDay()..LocalDate.now().toEpochDay() }
+            recentFoodNames = logs.filter { it.dateEpochDay in today.minusDays(14).toEpochDay()..today.toEpochDay() }
                 .mapTo(mutableSetOf()) { normalizeFoodName(it.name) },
             preferences = feedback.associate { it.foodName to FoodPreference(it.likedCount, it.acceptedCount, it.dislikedCount, it.skippedCount, it.lastRejectedAtMillis) },
         ))
@@ -179,6 +181,7 @@ object FoodWidgets {
     internal fun render(context: Context, id: Int, kind: WidgetKind, size: SizeF, settings: AppSettings,
         totals: Map<Long, Nutrition>, total: Nutrition, today: LocalDate, dish: String,
         appearance: WidgetAppearance? = null): RemoteViews {
+        val todayTargets = settings.targetsForDate(today.toEpochDay())
         val views = RemoteViews(context.packageName, kind.layout)
         WidgetTextSizes.apply(views, kind)
         val preferences = WidgetPreferences(context)
@@ -247,12 +250,12 @@ object FoodWidgets {
                 views.setContentDescription(R.id.widget_root, "连续记录 $streak 天，本月记录。${preferences.action(id, "body", kind.defaultAction).title}")
             }
             WidgetKind.INTAKE -> {
-                views.setTextViewText(R.id.widget_value, valueText("${total.caloriesKcal.toInt()}", " / ${settings.dailyCalorieTarget.toInt()} Kcal"))
+                views.setTextViewText(R.id.widget_value, valueText("${total.caloriesKcal.toInt()}", " / ${todayTargets.calories.toInt()} Kcal"))
                 views.setIcon(R.id.widget_chart, "setImageIcon",
-                    Icon.createWithBitmap(WidgetCharts.intake(width, height, total, settings, false)),
-                    Icon.createWithBitmap(WidgetCharts.intake(width, height, total, settings, true)))
+                    Icon.createWithBitmap(WidgetCharts.intake(width, height, total, todayTargets, false)),
+                    Icon.createWithBitmap(WidgetCharts.intake(width, height, total, todayTargets, true)))
                 click(R.id.widget_root, "body", kind.defaultAction)
-                views.setContentDescription(R.id.widget_root, "今日摄入 ${total.caloriesKcal.toInt()} 千卡，目标 ${settings.dailyCalorieTarget.toInt()} 千卡，蛋白质 ${total.proteinG.toInt()} 克，碳水 ${total.carbsG.toInt()} 克，脂肪 ${total.fatG.toInt()} 克。${preferences.action(id, "body", kind.defaultAction).title}")
+                views.setContentDescription(R.id.widget_root, "今日摄入 ${total.caloriesKcal.toInt()} 千卡，目标 ${todayTargets.calories.toInt()} 千卡，蛋白质 ${total.proteinG.toInt()} 克，碳水 ${total.carbsG.toInt()} 克，脂肪 ${total.fatG.toInt()} 克。${preferences.action(id, "body", kind.defaultAction).title}")
             }
             WidgetKind.SUGGESTION -> {
                 views.setTextViewText(R.id.widget_value, dish)

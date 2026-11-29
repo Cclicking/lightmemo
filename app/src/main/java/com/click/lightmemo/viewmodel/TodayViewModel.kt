@@ -411,7 +411,8 @@ class StatsViewModel(app: Application) : AndroidViewModel(app) {
             .filter { it.isNotBlank() }
             .toSet()
         val historicalTargets = logged.map { settings.targetsForDate(it.dateEpochDay) }
-        val averageTargets = if (historicalTargets.isEmpty()) settings.currentTargets else com.click.lightmemo.data.DailyTargets(
+        val todayTargets = settings.targetsForDate(today.toEpochDay())
+        val averageTargets = if (historicalTargets.isEmpty()) todayTargets else com.click.lightmemo.data.DailyTargets(
             historicalTargets.map { it.calories }.average().toFloat(),
             historicalTargets.map { it.proteinG }.average().toFloat(),
             historicalTargets.map { it.fatG }.average().toFloat(),
@@ -448,10 +449,10 @@ class StatsViewModel(app: Application) : AndroidViewModel(app) {
             daysOverTarget = logged.count { it.total.caloriesKcal > settings.targetsForDate(it.dateEpochDay).calories },
             loggedDays = logged.size,
             elapsedDays = elapsedDays,
-            target = settings.dailyCalorieTarget,
-            proteinTarget = settings.effectiveProteinG.takeIf { it > 0f } ?: 120f,
-            carbsTarget = settings.effectiveCarbsG.takeIf { it > 0f } ?: 250f,
-            fatTarget = settings.effectiveFatG.takeIf { it > 0f } ?: 60f,
+            target = todayTargets.calories,
+            proteinTarget = todayTargets.proteinG,
+            carbsTarget = todayTargets.carbsG,
+            fatTarget = todayTargets.fatG,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StatsUiState())
 
@@ -595,7 +596,7 @@ private fun calculateRegularityScore(days: List<MealTimingDay>, elapsedDays: Int
         .coerceIn(0, 100)
 }
 
-private fun currentDateFlow() = flow {
+internal fun currentDateFlow() = flow {
     while (true) {
         emit(LocalDate.now())
         delay(30_000)

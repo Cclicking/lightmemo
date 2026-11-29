@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.core.okio.OkioStorage
 import okio.FileSystem
 import okio.Path.Companion.toOkioPath
+import java.time.LocalDate
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import org.junit.Assert.*
@@ -15,6 +16,49 @@ import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 
 class SettingsRepositoryTest {
+    @Test fun planWritesAreAtomicAndBackupRetainsHistoryAndManualDays() = runBlocking {
+        val file = folder.newFolder().resolve("target-plan.preferences_pb").toOkioPath()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val store = PreferenceDataStoreFactory.create(scope = scope,
+            storage = OkioStorage(FileSystem.SYSTEM, PreferencesSerializer) { file })
+        try {
+            val repo = SettingsRepository(store)
+            val today = LocalDate.of(2026, 12, 1)
+            val epoch = today.toEpochDay()
+            val example = planFormatExample(today)
+            val days = List(4) { example.days.single().copy(date = today.plusDays(it.toLong()).toString()) }
+            val draft = example.copy(endDate = days.last().date, days = days)
+            repo.updateTargets(DailyTargets(1950f, 120f, 60f, 220f), todayEpochDay = epoch)
+            repo.applyTargetPlan(draft, emptyMap(), enable = true, todayEpochDay = epoch)
+            repo.saveTargetPlanDay(days[0].copy(caloriesKcal = 2300f))
+            repo.setTargetPlanEnabled(false, epoch + 1)
+            repo.setTargetPlanEnabled(true, epoch + 3)
+            val expected = repo.settings.first()
+            val invalid = draft.copy(days = draft.days + days.first().copy(carbsG = 0f))
+            assertTrue(runCatching { repo.applyTargetPlan(invalid, emptyMap(), false, epoch) }.isFailure)
+            assertEquals(expected.targetPlan, repo.settings.first().targetPlan)
+            assertEquals(listOf(1800f, 2300f, 1950f, 1950f, 2100f, 1950f),
+                (-1L..4L).map { expected.targetsForDate(epoch + it).calories })
+            assertTrue(expected.targetPlan.days.getValue(epoch).manuallyEdited)
+            val backup = repo.exportBackupJson()
+            repo.removeTargetPlanDay(epoch)
+            assertEquals(1950f, repo.settings.first().targetsForDate(epoch).calories)
+            repo.importBackupJson(backup.getJSONObject("settings"), backup.getJSONArray("foodPresets"))
+            val restored = repo.settings.first()
+            assertEquals(expected.targetPlan, restored.targetPlan)
+            assertEquals(expected.targetHistory, restored.targetHistory)
+            backup.getJSONObject("settings").remove("targetPlan")
+            repo.importBackupJson(backup.getJSONObject("settings"), backup.getJSONArray("foodPresets"))
+            val legacy = repo.settings.first()
+            assertEquals(TargetPlanSchedule(), legacy.targetPlan)
+            assertEquals(expected.targetHistory, legacy.targetHistory)
+            assertEquals(1800f, legacy.targetsForDate(epoch - 1).calories)
+            assertEquals(1950f, legacy.targetsForDate(epoch).calories)
+        } finally {
+            scope.coroutineContext[Job]!!.cancelAndJoin()
+        }
+    }
+
     @Test fun customColorRelationshipSurvivesReopeningAndBackupRestore() = runBlocking {
         val file = folder.newFolder().resolve("custom-relationship.preferences_pb").toOkioPath()
         suspend fun useStore(block: suspend (SettingsRepository) -> Unit) {

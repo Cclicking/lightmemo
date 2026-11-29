@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import com.click.lightmemo.data.AppSettings
+import com.click.lightmemo.data.DailyTargets
 import com.click.lightmemo.domain.Nutrition
 import com.click.lightmemo.domain.RecordingHeatmap
 import java.time.LocalDate
@@ -46,7 +47,7 @@ internal object WidgetCharts {
         return List(35) { start.plusDays(it.toLong()) }
     }
 
-    fun intake(width: Int, height: Int, total: Nutrition, settings: AppSettings, dark: Boolean): Bitmap {
+    fun intake(width: Int, height: Int, total: Nutrition, targets: DailyTargets, dark: Boolean): Bitmap {
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -58,11 +59,11 @@ internal object WidgetCharts {
             if (fraction > 0) canvas.drawRoundRect(x, y, x + w * fraction, y + h, h / 2, h / 2, paint)
         }
         val barHeight = minOf(width * .05f, height * .086f)
-        bar(0f, 0f, width.toFloat(), barHeight, total.caloriesKcal, settings.dailyCalorieTarget)
+        bar(0f, 0f, width.toFloat(), barHeight, total.caloriesKcal, targets.calories)
         val rows = listOf(
-            total.proteinG to (settings.effectiveProteinG.takeIf { it > 0 } ?: 120f),
-            total.carbsG to (settings.effectiveCarbsG.takeIf { it > 0 } ?: 250f),
-            total.fatG to (settings.effectiveFatG.takeIf { it > 0 } ?: 60f),
+            total.proteinG to targets.proteinG,
+            total.carbsG to targets.carbsG,
+            total.fatG to targets.fatG,
         )
         rows.forEachIndexed { index, (value, target) ->
             val center = height * (.34f + index * .26f)

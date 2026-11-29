@@ -65,7 +65,11 @@ data class ChatRequest(
     val temperature: Double,
     val max_tokens: Int,
     val thinking: ChatThinking? = null,
+    val response_format: ChatResponseFormat? = null,
 )
+
+@Serializable
+data class ChatResponseFormat(val type: String)
 
 @Serializable
 data class ChatThinking(val type: String)
@@ -228,6 +232,25 @@ class FoodRecognitionClient(
             throw RecognitionException("对话问题选项异常，请重试")
         }
         return result.copy(reply = result.reply.trim(), summary = result.summary.trim(), question = question)
+    }
+
+    internal suspend fun completeTargetPlanChat(
+        preset: com.click.lightmemo.data.ApiPreset,
+        context: String,
+        history: List<Pair<Boolean, String>>,
+        dayCount: Long,
+    ): String = withContext(Dispatchers.IO) {
+        validateConfig(preset.baseUrl, preset.apiKey)
+        complete(preset.baseUrl, preset.apiKey, preset.model, buildList {
+            add(textMessage("system", targetPlanChatPrompt))
+            add(textMessage("user", context))
+            history.forEach { (fromUser, message) -> add(textMessage(if (fromUser) "user" else "assistant", message)) }
+        },
+            maxTokens = (dayCount * 100L + 500L).coerceIn(3000L, 32_000L).toInt(),
+            requireCompleteReply = true,
+            preferThinking = true,
+            preferJson = true,
+        )
     }
 
     suspend fun normalizeFoodQuery(
@@ -558,13 +581,26 @@ class FoodRecognitionClient(
         messages: List<ChatMessage>,
         nutritionEstimate: Boolean = false,
         phase: RecognitionPhase = RecognitionPhase.MODEL_TEXT,
+        maxTokens: Int = 3000,
+        requireCompleteReply: Boolean = false,
+        preferThinking: Boolean = false,
+        preferJson: Boolean = false,
     ): String = measureRecognitionPhase(phase) {
         val url = (baseUrl.trimEnd('/') + "/chat/completions").toHttpUrl()
         val effectiveModel = model.trim().ifBlank { DEFAULT_API_MODEL }
+        val officialDeepSeek = url.isHttps && url.host == "api.deepseek.com"
+        val thinking = if (officialDeepSeek) {
+            when {
+                preferThinking && isDeepSeekThinkingModel(effectiveModel) -> ChatThinking(type = "enabled")
+                !preferThinking && effectiveModel == "deepseek-flash" -> ChatThinking(type = "disabled")
+                else -> null
+            }
+        } else null
+        // DeepSeek counts reasoning and the final JSON together in max_tokens.
+        val thinkingBudget = if (thinking?.type == "enabled") 8_000 else 0
         val chatRequest = ChatRequest(model = effectiveModel, messages = messages,
-            temperature = 0.1, max_tokens = 3000,
-            thinking = if (url.isHttps && url.host == "api.deepseek.com" && effectiveModel == "deepseek-flash")
-                ChatThinking(type = "disabled") else null)
+            temperature = 0.1, max_tokens = maxTokens + thinkingBudget, thinking = thinking,
+            response_format = if (preferJson && officialDeepSeek) ChatResponseFormat("json_object") else null)
         val body = json.encodeToString(
             ChatRequest.serializer(),
             chatRequest,
@@ -593,7 +629,7 @@ class FoodRecognitionClient(
                 else RecognitionLogProvider.OTHER)
         runCatching { onCall(nutritionEstimate) }
         try {
-            httpClient.newCall(request).awaitResponse().use { response ->
+            httpClient.newCall(request).awaitResponse { response ->
                 metrics?.logEvent(RecognitionLogKind.HTTP_HEADERS, phase,
                     durationMs = elapsed(), request = call, httpStatus = response.code)
                 val raw = response.body?.string().orEmpty()
@@ -618,7 +654,7 @@ class FoodRecognitionClient(
                 if (!response.isSuccessful) {
                     throw RecognitionException(recognitionHttpErrorMessage(response.code))
                 }
-                chatContent(raw)
+                chatContent(raw, requireCompleteReply)
             }
         } catch (error: Exception) {
             metrics?.logEvent(RecognitionLogKind.HTTP_ERROR, phase,
@@ -627,11 +663,25 @@ class FoodRecognitionClient(
         }
     }
 
-    private fun chatContent(raw: String): String = try {
-        json.parseToJsonElement(raw).jsonObject["choices"]!!.jsonArray[0]
-            .jsonObject["message"]!!.jsonObject["content"]!!.jsonPrimitive.content
-    } catch (e: Exception) {
-        throw RecognitionException("接口响应中没有有效内容", e)
+    private fun isDeepSeekThinkingModel(model: String): Boolean = when (model) {
+        "deepseek-flash", "deepseek-v4-flash", "deepseek-v4-flash-vision-exp", "deepseek-v4-pro" -> true
+        else -> false
+    }
+
+    private fun chatContent(raw: String, requireCompleteReply: Boolean = false): String {
+        val choice = try {
+            json.parseToJsonElement(raw).jsonObject.getValue("choices").jsonArray.first().jsonObject
+        } catch (e: Exception) {
+            throw RecognitionException("接口响应中没有有效内容", e)
+        }
+        if (requireCompleteReply && (choice["finish_reason"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "length") {
+            throw RecognitionException("回复达到模型长度限制，请重试或缩短计划日期范围")
+        }
+        return try {
+            choice.getValue("message").jsonObject.getValue("content").jsonPrimitive.content
+        } catch (e: Exception) {
+            throw RecognitionException("接口响应中没有有效内容", e)
+        }
     }
 
     private fun validate(baseUrl: String, apiKey: String, imageBase64: String) {

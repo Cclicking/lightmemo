@@ -44,9 +44,6 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 internal val AddFoodSheetHeight = 780.dp
 internal val timeFormatter = DateTimeFormatter.ofPattern("yyyy/MM/dd")
 internal val clockFormatter = DateTimeFormatter.ofPattern("HH:mm")
-internal val AddFoodProteinTarget = 120f
-internal val AddFoodCarbsTarget = 250f
-internal val AddFoodFatTarget = 60f
 
 internal fun Double.formatInput(): String =
     if (this % 1.0 == 0.0) toInt().toString() else "%.1f".format(java.util.Locale.ROOT, this)

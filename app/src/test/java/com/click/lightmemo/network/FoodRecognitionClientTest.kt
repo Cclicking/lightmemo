@@ -1,14 +1,51 @@
 package com.click.lightmemo.network
 
+import com.click.lightmemo.data.ApiPreset
 import com.click.lightmemo.domain.Nutrition
 import com.click.lightmemo.domain.NutritionReference
+import java.io.IOException
 import java.net.SocketException
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FoodRecognitionClientTest {
+    @Test fun planChatUsesTheSharedModelWithoutRecognitionPromptsAndRejectsTruncation() = kotlinx.coroutines.runBlocking {
+        val requests = mutableListOf<ChatRequest>()
+        val http = okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
+            val buffer = okio.Buffer()
+            chain.request().body!!.writeTo(buffer)
+            requests += kotlinx.serialization.json.Json.decodeFromString<ChatRequest>(buffer.readUtf8())
+            val response = """{"choices":[{"finish_reason":"length","message":{"content":"{}"}}]}"""
+            okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(200).message("test").body(response.toResponseBody()).build()
+        }.build()
+        val client = FoodRecognitionClient(httpClient = http, promptOverrides = { error("计划不能使用识别提示词") })
+        val error = runCatching {
+            client.completeTargetPlanChat(ApiPreset(baseUrl = "https://example.test/v1", apiKey = "test", model = "configured-model"),
+                "逐日摄入摘要", listOf(true to "训练日想多吃一点"), dayCount = 14)
+        }.exceptionOrNull()
+        assertTrue(error is RecognitionException)
+        assertTrue(error?.message.orEmpty().contains("模型长度限制"))
+        val request = requests.single()
+        assertEquals("configured-model", request.model)
+        assertEquals(listOf("system", "user", "user"), request.messages.map { it.role })
+        assertEquals("逐日摄入摘要", request.messages[1].content.single().text)
+        assertTrue(request.messages.first().content.single().text.orEmpty().contains("selectTrainingDays"))
+        assertTrue(request.messages.all { message -> message.content.all { it.image_url == null } })
+        assertNull(request.response_format)
+    }
+
     @Test fun officialFlashDisablesThinkingOnBothVisualRequestsWithoutSkippingReview() = kotlinx.coroutines.runBlocking {
         val requests = mutableListOf<ChatRequest>()
         imageClient(onRequest = { requests += it }).recognize("https://api.deepseek.com/v1", "key", "deepseek-flash", "image")
@@ -21,7 +58,7 @@ class FoodRecognitionClientTest {
         }
     }
 
-    @Test fun wireParametersAreExplicitAndThinkingIsLimitedToOfficialFlash() = kotlinx.coroutines.runBlocking {
+    @Test fun recognitionAndPlanUseTheirOwnThinkingDefaults() = kotlinx.coroutines.runBlocking {
         val requests = mutableListOf<org.json.JSONObject>()
         val http = okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
             val buffer = okio.Buffer()
@@ -38,6 +75,7 @@ class FoodRecognitionClientTest {
             Triple("https://example.test/v1", "deepseek-flash", false),
             Triple("https://api.deepseek.com.evil.test", "deepseek-flash", false),
             Triple("https://api.deepseek.com", "deepseek-reasoner", false),
+            Triple("https://api.deepseek.com", "deepseek-v4-pro", false),
             Triple("https://api.deepseek.com", "another-model", false),
         )
         cases.forEach { (url, model, disabled) ->
@@ -45,8 +83,23 @@ class FoodRecognitionClientTest {
             val body = requests.last()
             assertEquals(0.1, body.getDouble("temperature"), 0.0)
             assertEquals(3000, body.getInt("max_tokens"))
+            assertFalse(body.has("response_format"))
             if (disabled) assertEquals("disabled", body.getJSONObject("thinking").getString("type"))
             else assertFalse(body.has("thinking"))
+
+            testClient.completeTargetPlanChat(ApiPreset(baseUrl = url, apiKey = "key", model = model),
+                "逐日摄入摘要", listOf(true to "安排两周"), dayCount = 14)
+            val planBody = requests.last()
+            if (url in setOf("https://api.deepseek.com", "https://api.deepseek.com/v1")) {
+                assertEquals("json_object", planBody.getJSONObject("response_format").getString("type"))
+            } else assertFalse(planBody.has("response_format"))
+            if (disabled || model == "deepseek-v4-pro") {
+                assertEquals("enabled", planBody.getJSONObject("thinking").getString("type"))
+                assertTrue(planBody.getInt("max_tokens") > body.getInt("max_tokens"))
+            } else {
+                assertFalse(planBody.has("thinking"))
+                assertEquals(3000, planBody.getInt("max_tokens"))
+            }
         }
     }
 
@@ -77,6 +130,44 @@ class FoodRecognitionClientTest {
             testClient.testConnection("https://example.test/v1", "draft-key", "draft-model")
             org.junit.Assert.fail("Authentication failure must fail")
         } catch (e: RecognitionException) { assertTrue(e.message.orEmpty().contains("鉴权")) }
+    }
+
+    @Test fun stoppingPlanGenerationCancelsAResponseThatIsStillBeingRead() = runBlocking {
+        val reading = CompletableDeferred<Unit>()
+        val cancelled = CompletableDeferred<Boolean>()
+        val http = okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
+            val call = chain.call()
+            val body = object : okhttp3.ResponseBody() {
+                private val responseSource = object : okio.Source {
+                    override fun read(sink: okio.Buffer, byteCount: Long): Long {
+                        reading.complete(Unit)
+                        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
+                        while (!call.isCanceled() && System.nanoTime() < deadline) Thread.sleep(5)
+                        cancelled.complete(call.isCanceled())
+                        throw IOException("Response interrupted")
+                    }
+
+                    override fun timeout() = okio.Timeout.NONE
+                    override fun close() = Unit
+                }.buffer()
+
+                override fun contentLength() = -1L
+                override fun contentType(): okhttp3.MediaType? = null
+                override fun source() = responseSource
+            }
+            okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(200).message("OK").body(body).build()
+        }.build()
+        val client = FoodRecognitionClient(httpClient = http)
+        val generation = launch {
+            client.completeTargetPlanChat(ApiPreset(baseUrl = "https://example.test", apiKey = "test"),
+                "摄入摘要", listOf(true to "安排两周"), dayCount = 14)
+        }
+        withTimeout(5_000) {
+            reading.await()
+            generation.cancelAndJoin()
+            assertTrue(cancelled.await())
+        }
     }
 
     private val client = FoodRecognitionClient()

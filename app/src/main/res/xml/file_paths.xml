@@ -2,5 +2,6 @@
 <paths>
     <cache-path name="camera_images" path="camera/" />
     <cache-path name="update_apks" path="updates/" />
+    <cache-path name="target_plan" path="target-plan/" />
     <files-path name="internal_images" path="images/" />
 </paths>

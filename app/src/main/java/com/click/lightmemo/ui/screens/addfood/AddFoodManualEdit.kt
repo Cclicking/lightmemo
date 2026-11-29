@@ -64,10 +64,7 @@ internal fun ManualEditContent(
     defaultMinuteOfDay: Int,
     defaultNote: String,
     defaultTags: Set<String>,
-    calorieTarget: Float,
-    proteinTarget: Float,
-    carbsTarget: Float,
-    fatTarget: Float,
+    targetsForDate: (Long) -> com.click.lightmemo.data.DailyTargets,
     palette: FoodPaletteColors,
     draftDatabaseSearch: com.click.lightmemo.viewmodel.DatabaseSearchState?,
     saving: Boolean,
@@ -150,6 +147,7 @@ internal fun ManualEditContent(
     val editingAddComponent = draftDatabaseSearch?.componentId == NewComponentId
     val parsedWeight = gramsInput.toDoubleOrNull()
     val parsedDate = runCatching { LocalDate.parse(dateInput) }.getOrNull()
+    val targets = targetsForDate(parsedDate?.toEpochDay() ?: initialEpochDay)
     val parsedTime = runCatching { LocalTime.parse(timeInput) }.getOrNull()
     val valid = draft.name.isNotBlank() &&
         parsedWeight?.let { it.isFinite() && it > 0 } == true &&
@@ -365,10 +363,10 @@ internal fun ManualEditContent(
         item {
             EditNutritionSummary(
                 nutrition = draft.nutrition,
-                calorieTarget = calorieTarget,
-                proteinTarget = proteinTarget,
-                carbsTarget = carbsTarget,
-                fatTarget = fatTarget,
+                calorieTarget = targets.calories,
+                proteinTarget = targets.proteinG,
+                carbsTarget = targets.carbsG,
+                fatTarget = targets.fatG,
                 palette = palette,
                 enabled = !busy,
                 onNutritionField = { nutritionField = it },

@@ -1,8 +1,10 @@
 package com.click.lightmemo.ui.screens
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Column
@@ -28,6 +30,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import com.click.lightmemo.ui.components.AiConfigurationBanner
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -36,23 +39,33 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
+import androidx.compose.ui.unit.sp
 import com.click.lightmemo.viewmodel.AddFoodUiState
 import com.click.lightmemo.R
-import com.click.lightmemo.network.FoodChatQuestion
+import com.click.lightmemo.ui.basic.fadeOnPress
+import com.click.lightmemo.ui.utils.isAppDarkTheme
 import kotlinx.coroutines.flow.first
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -62,6 +75,8 @@ import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.os4.Ok
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -82,8 +97,9 @@ internal fun FoodChatContent(
     var inputReady by remember { mutableStateOf(false) }
     val navigationBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val keyboardBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
-    // 浮层尺寸固定，只在内容内部避开键盘；偏移量由页面宿主一并传入。
-    val safeBottom = maxOf(navigationBottom, keyboardBottom)
+    val remainingNavigationBottom = (navigationBottom - keyboardBottom).coerceAtLeast(0.dp)
+    var footerHeight by remember { mutableIntStateOf(0) }
+    val footerPadding = with(LocalDensity.current) { footerHeight.toDp() }.coerceAtLeast(88.dp)
     val extraItems = (if (!configured) 1 else 0) + (if (state.chatSending) 1 else 0) +
         (if (state.chatError != null) 1 else 0) + (if (state.chatSummary.isNotBlank()) 1 else 0) +
         (if (state.chatReady && state.chatError == null) 1 else 0)
@@ -103,19 +119,19 @@ internal fun FoodChatContent(
             keyboard?.show()
         }
     }
-    Column(
+    Box(
+        // The sheet keeps its original height while the list and composer stay above the IME.
         modifier = Modifier.fillMaxWidth().height(AddFoodSheetHeight)
-            .padding(start = 16.dp, end = 16.dp,
-                bottom = padding.calculateBottomPadding() + safeBottom + 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(bottom = keyboardBottom),
     ) {
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        Box(Modifier.fillMaxSize()) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-                // 保持列表视口延伸到标题背后，让内容滚动穿过完整的渐变模糊。
-                contentPadding = PaddingValues(top = 96.dp, bottom = 8.dp),
+                contentPadding = PaddingValues(
+                    start = 16.dp, end = 16.dp, top = 96.dp, bottom = footerPadding + 8.dp,
+                ),
             ) {
                 if (!configured) item {
                     AiConfigurationBanner()
@@ -123,7 +139,8 @@ internal fun FoodChatContent(
                 itemsIndexed(state.chatMessages) { index, message ->
                     ChatBubble(
                         message.text, message.fromUser,
-                        question = message.question,
+                        question = message.question?.prompt,
+                        answerOptions = message.question?.answerOptions.orEmpty(),
                         optionsEnabled = index == state.chatMessages.lastIndex && !state.chatSending &&
                             state.chatError == null && state.chatInput.isBlank(),
                         onOption = onOption,
@@ -174,7 +191,10 @@ internal fun FoodChatContent(
                 }
             }
             if (state.chatMessages.isEmpty() && state.chatInput.isBlank()) {
-                Box(Modifier.fillMaxSize().padding(start = 24.dp, top = 32.dp), contentAlignment = Alignment.CenterStart) {
+                Box(
+                    Modifier.fillMaxSize().padding(start = 40.dp, end = 16.dp, top = 32.dp, bottom = footerPadding),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("轻食记", style = MiuixTheme.textStyles.body1,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
@@ -184,84 +204,163 @@ internal fun FoodChatContent(
                 }
             }
         }
-        val canSend = configured && !state.chatSending && state.chatInput.isNotBlank()
-        TextField(
-            value = state.chatInput,
-            onValueChange = onInputChange,
-            label = if (state.chatAddingFood) "补充吃过的食物和份量" else "描述食物，或输入其他答案",
-            useLabelAsPlaceholder = true,
-            enabled = configured && !state.chatSending,
-            singleLine = false,
-            maxLines = 3,
-            colors = sheetFieldColors(),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-            keyboardActions = KeyboardActions(onSend = { if (canSend) onSend() }),
-            trailingIcon = if (state.chatInput.isBlank()) null else ({
-                IconButton(
-                    onClick = onSend,
-                    enabled = canSend,
-                    cornerRadius = 24.dp,
-                    minWidth = 48.dp,
-                    minHeight = 48.dp,
-                    modifier = Modifier.padding(end = 6.dp, top = 4.dp, bottom = 4.dp)
-                        .size(48.dp).semantics { if (!canSend) disabled() },
+        Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .chatFooterGradient()
+                .onSizeChanged { footerHeight = it.height }
+                .padding(
+                    start = 16.dp, end = 16.dp, top = 28.dp,
+                    bottom = padding.calculateBottomPadding() + remainingNavigationBottom + 12.dp,
+                ),
+        ) {
+            AssistantChatInput(
+                input = state.chatInput,
+                label = if (state.chatAddingFood) "补充吃过的食物和份量" else "描述食物，或输入其他答案",
+                enabled = configured && !state.chatSending,
+                onInputChange = onInputChange,
+                onSend = onSend,
+                modifier = Modifier.focusRequester(inputFocus).onGloballyPositioned { inputReady = true },
+            )
+        }
+    }
+}
+
+@Composable
+internal fun Modifier.chatFooterGradient(): Modifier {
+    val color = if (isAppDarkTheme()) Color.Black else Color.White
+    return background(Brush.verticalGradient(0f to color.copy(alpha = 0f), 0.55f to color.copy(alpha = 0.85f), 1f to color))
+}
+
+@Composable
+internal fun AssistantChatInput(
+    input: String,
+    label: String,
+    enabled: Boolean,
+    onInputChange: (String) -> Unit,
+    onSend: () -> Unit,
+    modifier: Modifier = Modifier,
+    floating: Boolean = false,
+    onStop: (() -> Unit)? = null,
+) {
+    val canSend = onStop == null && enabled && input.isNotBlank()
+    val actionEnabled = canSend || onStop != null
+    TextField(
+        value = input,
+        onValueChange = onInputChange,
+        label = label,
+        useLabelAsPlaceholder = true,
+        enabled = enabled || onStop != null,
+        readOnly = onStop != null,
+        singleLine = false,
+        maxLines = 3,
+        colors = sheetFieldColors(),
+        cornerRadius = if (floating) 24.dp else top.yukonga.miuix.kmp.basic.TextFieldDefaults.CornerRadius,
+        textStyle = if (floating) MiuixTheme.textStyles.main.withChatSpacing() else MiuixTheme.textStyles.main,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+        keyboardActions = KeyboardActions(onSend = { if (canSend) onSend() }),
+        trailingIcon = if (input.isBlank() && !floating && onStop == null) null else ({
+            IconButton(
+                onClick = onStop ?: onSend,
+                enabled = actionEnabled,
+                cornerRadius = 24.dp,
+                minWidth = 48.dp,
+                minHeight = 48.dp,
+                modifier = Modifier.padding(end = 6.dp, top = 4.dp, bottom = 4.dp)
+                    .size(48.dp).semantics {
+                        if (!actionEnabled) disabled()
+                        if (onStop != null) contentDescription = "停止生成"
+                    },
+            ) {
+                Box(
+                    modifier = Modifier.size(24.dp).background(
+                        color = if (canSend) MiuixTheme.colorScheme.primary
+                            else MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.3f),
+                        shape = CircleShape,
+                    ),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(
-                        modifier = Modifier.size(24.dp).background(
-                            color = if (canSend) MiuixTheme.colorScheme.primary
-                                else MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.3f),
-                            shape = CircleShape,
-                        ),
-                        contentAlignment = Alignment.Center,
-                    ) {
+                    if (onStop != null) {
+                        Box(Modifier.size(9.dp).background(
+                            MiuixTheme.colorScheme.onSurfaceVariantSummary, RoundedCornerShape(2.dp),
+                        ))
+                    } else {
                         Icon(painter = painterResource(R.drawable.ic_chat_send),
                             contentDescription = "发送",
                             tint = MiuixTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(14.dp))
                     }
                 }
-            }),
-            modifier = Modifier.fillMaxWidth().focusRequester(inputFocus)
-                .onGloballyPositioned { inputReady = true },
-        )
-    }
+            }
+        }),
+        modifier = modifier.fillMaxWidth(),
+    )
 }
 
 @Composable
-private fun ChatBubble(
+internal fun ChatBubble(
     text: String,
     fromUser: Boolean,
-    question: FoodChatQuestion? = null,
+    question: String? = null,
+    answerOptions: List<String> = emptyList(),
     optionsEnabled: Boolean = false,
     onOption: (String) -> Unit = {},
     onCustomInput: () -> Unit = {},
+    spacedMessageText: Boolean = false,
 ) {
+    val bodyStyle = MiuixTheme.textStyles.body1
+    val messageStyle = if (spacedMessageText) bodyStyle.withChatSpacing() else bodyStyle
     if (fromUser) {
         BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
             Card(modifier = Modifier.widthIn(max = maxWidth * 0.9f), cornerRadius = 20.dp,
                 insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp)) {
-                Text(text, style = MiuixTheme.textStyles.body1)
+                Text(text, style = messageStyle)
             }
         }
     } else {
         Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(text, style = MiuixTheme.textStyles.body1)
+            Text(text, style = messageStyle)
             if (question != null) {
-                var selectedOption by rememberSaveable(question) { mutableStateOf<String?>(null) }
+                val questionStyle = bodyStyle.withChatSpacing()
+                var selectedOption by rememberSaveable(question, answerOptions) { mutableStateOf<String?>(null) }
                 Card(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp,
                     insideMargin = PaddingValues(12.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(question.prompt, style = MiuixTheme.textStyles.body1)
+                        val canConfirm = optionsEnabled && selectedOption != "自行输入" && selectedOption in answerOptions
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(question, modifier = Modifier.weight(1f), style = questionStyle)
+                            IconButton(
+                                onClick = { selectedOption?.let(onOption) },
+                                enabled = canConfirm,
+                                minWidth = 44.dp,
+                                minHeight = 44.dp,
+                                cornerRadius = 22.dp,
+                                modifier = Modifier.semantics {
+                                    contentDescription = "确认选择"
+                                    if (!canConfirm) disabled()
+                                },
+                            ) {
+                                Icon(MiuixIcons.Os4.Ok, contentDescription = null, modifier = Modifier.size(18.dp),
+                                    tint = if (canConfirm) MiuixTheme.colorScheme.primary
+                                    else MiuixTheme.colorScheme.disabledOnSurface)
+                            }
+                        }
                         Column(Modifier.fillMaxWidth()) {
-                            (question.answerOptions + "自行输入").forEach { option ->
+                            (answerOptions + "自行输入").forEach { option ->
+                                val interactionSource = remember { MutableInteractionSource() }
                                 Row(
                                     modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
-                                        .toggleable(value = selectedOption == option, enabled = optionsEnabled,
-                                            role = Role.Checkbox, onValueChange = { checked ->
+                                        .toggleable(
+                                            value = selectedOption == option,
+                                            enabled = optionsEnabled,
+                                            interactionSource = interactionSource,
+                                            indication = null,
+                                            role = Role.Checkbox,
+                                            onValueChange = { checked ->
                                                 selectedOption = option.takeIf { checked }
                                                 if (checked && option == "自行输入") onCustomInput()
-                                            })
+                                            },
+                                        )
                                         .padding(horizontal = 4.dp, vertical = 2.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -269,16 +368,16 @@ private fun ChatBubble(
                                     Checkbox(state = if (selectedOption == option) ToggleableState.On else ToggleableState.Off,
                                         onClick = null,
                                         enabled = optionsEnabled,
-                                        modifier = Modifier.clearAndSetSemantics {})
-                                    Text(option, style = MiuixTheme.textStyles.body1, modifier = Modifier.weight(1f),
+                                        modifier = Modifier.clearAndSetSemantics {}.scale(0.72f))
+                                    Text(
+                                        option,
+                                        modifier = Modifier.weight(1f).fadeOnPress(interactionSource),
+                                        style = questionStyle,
                                         color = if (optionsEnabled) MiuixTheme.colorScheme.onSurface
-                                        else MiuixTheme.colorScheme.disabledOnSurface)
+                                        else MiuixTheme.colorScheme.disabledOnSurface,
+                                    )
                                 }
                             }
-                        }
-                        if (optionsEnabled && selectedOption != null && selectedOption != "自行输入") {
-                            Button(onClick = { selectedOption?.let(onOption) },
-                                colors = ButtonDefaults.buttonColorsPrimary()) { Text("确认选择") }
                         }
                     }
                 }
@@ -286,3 +385,8 @@ private fun ChatBubble(
         }
     }
 }
+
+private fun TextStyle.withChatSpacing() = copy(
+    letterSpacing = 0.35.sp,
+    lineHeight = if (lineHeight.isSpecified) lineHeight * 1.10f else fontSize * 1.42f,
+)

@@ -63,14 +63,11 @@ import top.yukonga.miuix.kmp.icon.os4.Close
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 
-private val ProteinTarget = AddFoodProteinTarget
-private val CarbsTarget = AddFoodCarbsTarget
-private val FatTarget = AddFoodFatTarget
-
 @Composable
 internal fun ReviewContent(
     padding: PaddingValues,
     result: MealRecognition,
+    targets: com.click.lightmemo.data.DailyTargets,
     recognizing: Boolean,
     recognitionStage: RecognitionStage?,
     replacingDishId: String?,
@@ -94,7 +91,7 @@ internal fun ReviewContent(
     onIgnoreMemory: (String) -> Unit = {},
 ) {
     val total = result.nutrition
-    val calorieColor = if (total.caloriesKcal > 1800.0) palette.overTarget else palette.calorie
+    val calorieColor = if (total.caloriesKcal > targets.calories) palette.overTarget else palette.calorie
     var replacingDish by remember { mutableStateOf<RecognizedDish?>(null) }
     var replacementName by remember { mutableStateOf("") }
     val tips = teachingTips()
@@ -172,7 +169,7 @@ internal fun ReviewContent(
                             )
                         }
                         LinearProgressIndicator(
-                            progress = (total.caloriesKcal / 1800.0).toFloat().coerceIn(0f, 1f),
+                            progress = (total.caloriesKcal / targets.calories.coerceAtLeast(1f)).toFloat().coerceIn(0f, 1f),
                             modifier = Modifier.fillMaxWidth(),
                             height = 8.dp,
                             colors = ProgressIndicatorDefaults.progressIndicatorColors(foregroundColor = calorieColor),
@@ -182,9 +179,9 @@ internal fun ReviewContent(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                     ) {
-                        MacroRing("蛋白质", total.proteinG, ProteinTarget, palette.protein, Modifier.weight(1f))
-                        MacroRing("碳水", total.carbsG, CarbsTarget, palette.carbs, Modifier.weight(1f))
-                        MacroRing("脂肪", total.fatG, FatTarget, palette.fat, Modifier.weight(1f))
+                        MacroRing("蛋白质", total.proteinG, targets.proteinG, palette.protein, Modifier.weight(1f))
+                        MacroRing("碳水", total.carbsG, targets.carbsG, palette.carbs, Modifier.weight(1f))
+                        MacroRing("脂肪", total.fatG, targets.fatG, palette.fat, Modifier.weight(1f))
                     }
                 }
             }

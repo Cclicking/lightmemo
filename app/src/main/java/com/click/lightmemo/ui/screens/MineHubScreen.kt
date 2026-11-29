@@ -91,7 +91,7 @@ fun MineHubScreen(
                         title = "每日目标",
                         endActions = {
                             Text(
-                                text = "${settings.dailyCalorieTarget.toInt()} kcal",
+                                text = "${settings.targetsForDate(java.time.LocalDate.now().toEpochDay()).calories.toInt()} kcal",
                                 fontSize = 14.5.sp,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantActions,
                             )

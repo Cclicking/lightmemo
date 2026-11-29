@@ -168,7 +168,7 @@ private fun OnboardingScreen(state: OnboardingState, vm: OnboardingViewModel) {
                                 StepHeading("找到适合你的目标", if (state.settings.hasPersonalProfile)
                                     "根据已确认资料估算，你可以调整每一个目标。" else
                                     "暂未填写身体资料。下方是通用起始值，可自行调整，并非个性化推荐。")
-                                DailyTargetFields(state.targets, vm::editTargets)
+                                DailyTargetFields(state.targets, onChange = vm::editTargets)
                                 if (state.settings.hasPersonalProfile) {
                                     Button(onClick = vm::useRecommendation, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
                                         Text("填入推荐值")

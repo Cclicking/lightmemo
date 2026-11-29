@@ -32,6 +32,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
@@ -277,65 +278,57 @@ fun CalorieTargetScreen(
     fun save() {
         checked = true
         if (draft.errors().isEmpty()) viewModel.saveTargets(draft, overwriteHistory) {
-            Toast.makeText(context, if (overwriteHistory) "已保存并覆盖历史目标" else "已保存，从今天起生效", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, if (overwriteHistory) "已保存并覆盖历史一般目标" else "已保存，从今天起生效", Toast.LENGTH_SHORT).show()
         }
     }
 
     AiSettingsList(contentPadding, scrollBehavior, listState) {
         item {
-            SmallTitle("每日目标", modifier = Modifier.offset(x = (-16).dp))
-            DailyTargetFields(draft) {
-                kcal = it.calories.toInt()
-                protein = it.proteinG.toInt()
-                fat = it.fatG.toInt()
-                carbs = it.carbsG.toInt()
-                checked = false
-            }
-            Spacer(Modifier.height(FieldToTitleSpacing))
-            SmallTitle("应用范围", modifier = Modifier.offset(x = (-16).dp))
-            Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-                SwitchPreference(
-                    title = "覆盖历史目标",
-                    summary = if (overwriteHistory) "保存时将所有历史日期的目标替换为本次目标" else "仅从今天起生效，保留今天以前的目标",
-                    checked = overwriteHistory,
-                    onCheckedChange = { overwriteHistory = it },
-                    enabled = !saving,
-                )
-            }
-            Spacer(Modifier.height(16.dp))
-            Button(onClick = { checked = true }, modifier = Modifier.fillMaxWidth(), enabled = !saving) {
-                Text("校验目标")
-            }
-            if (checked) {
-                val messages = draft.errors() + draft.warnings()
-                Text(messages.takeIf { it.isNotEmpty() }?.joinToString("\n") ?: "校验通过，热量与营养素目标匹配。",
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.padding(12.dp))
-            }
-            Spacer(Modifier.height(12.dp))
-            Button(
-                onClick = { checked = true; if (draft.errors().isEmpty()) { if (overwriteHistory) confirmOverwrite = true else save() } },
-                modifier = Modifier.fillMaxWidth(), enabled = !saving,
-                colors = ButtonDefaults.buttonColorsPrimary(),
-            ) { Text(if (saving) "保存中…" else "保存目标") }
-            error?.let { Text(it, modifier = Modifier.padding(12.dp)) }
-            Spacer(Modifier.height(12.dp))
-            Button(
-                onClick = {
-                    settings.recommendedNutrients?.let {
-                        kcal = it.calories.toInt().coerceIn(500, 10000)
-                        protein = it.proteinG.toInt().coerceIn(1, 500)
-                        fat = it.fatG.toInt().coerceIn(1, 300)
-                        carbs = it.carbsG.toInt().coerceIn(1, 800)
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                PlanCard {
+                    DailyTargetFields(draft, enabled = !saving) {
+                        kcal = it.calories.toInt()
+                        protein = it.proteinG.toInt()
+                        fat = it.fatG.toInt()
+                        carbs = it.carbsG.toInt()
                         checked = false
                     }
-                }, modifier = Modifier.fillMaxWidth(), enabled = !saving && settings.recommendedNutrients != null,
-            ) { Text("填入推荐值") }
+                }
+                Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                    settings.recommendedNutrients?.let { recommended ->
+                        ArrowPreference(
+                            title = "填入推荐值",
+                            onClick = {
+                                kcal = recommended.calories.toInt().coerceIn(500, 10000)
+                                protein = recommended.proteinG.toInt().coerceIn(1, 500)
+                                fat = recommended.fatG.toInt().coerceIn(1, 300)
+                                carbs = recommended.carbsG.toInt().coerceIn(1, 800)
+                                checked = false
+                            },
+                            enabled = !saving,
+                        )
+                    }
+                    SwitchPreference(
+                        title = "覆盖历史一般目标",
+                        checked = overwriteHistory,
+                        onCheckedChange = { overwriteHistory = it },
+                        enabled = !saving,
+                    )
+                }
+                if (checked) draft.errors().forEach { PlanNote(it, error = true) }
+                draft.warnings().forEach { PlanNote(it) }
+                error?.let { PlanNote(it, error = true) }
+                PlanButton(if (saving) "保存中…" else "保存目标", {
+                    checked = true
+                    if (draft.errors().isEmpty()) {
+                        if (overwriteHistory) confirmOverwrite = true else save()
+                    }
+                }, primary = true, enabled = !saving)
+            }
         }
     }
     AnimatedOverlayDialog(
-        title = "覆盖历史目标？", summary = "所有历史日期将使用本次目标重新统计，原有目标将被替换。",
+        title = "覆盖历史目标？", summary = "历史日期的一般目标将被替换，沿用一般目标的日期会重新统计。",
         show = confirmOverwrite, onDismissRequest = { confirmOverwrite = false },
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1514,50 +1507,66 @@ internal fun PersonalProfileFields(
 @Composable
 internal fun DailyTargetFields(
     targets: com.click.lightmemo.data.DailyTargets,
-    onChange: (com.click.lightmemo.data.DailyTargets) -> Unit,
+    enabled: Boolean = true,
+    allowDecimals: Boolean = false,
+    onChange: ((com.click.lightmemo.data.DailyTargets) -> Unit)? = null,
 ) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        EditableTargetCard("热量", "kcal", targets.calories.toInt(), 500..10000,
-            modifier = Modifier.weight(1f),
-            onValueChange = { onChange(targets.copy(calories = it.toFloat())) })
-        EditableTargetCard("蛋白质", "g", targets.proteinG.toInt(), 1..500,
-            modifier = Modifier.weight(1f),
-            onValueChange = { onChange(targets.copy(proteinG = it.toFloat())) })
-        EditableTargetCard("脂肪", "g", targets.fatG.toInt(), 1..300,
-            modifier = Modifier.weight(1f),
-            onValueChange = { onChange(targets.copy(fatG = it.toFloat())) })
-        EditableTargetCard("碳水", "g", targets.carbsG.toInt(), 1..800,
-            modifier = Modifier.weight(1f),
-            onValueChange = { onChange(targets.copy(carbsG = it.toFloat())) })
+        DailyTargetField("热量", "kcal", targets.calories, 500..10000, Modifier.weight(1f),
+            enabled, allowDecimals, onChange?.let { change -> { change(targets.copy(calories = it)) } })
+        DailyTargetField("蛋白质", "g", targets.proteinG, 1..500, Modifier.weight(1f),
+            enabled, allowDecimals, onChange?.let { change -> { change(targets.copy(proteinG = it)) } })
+        DailyTargetField("脂肪", "g", targets.fatG, 1..300, Modifier.weight(1f),
+            enabled, allowDecimals, onChange?.let { change -> { change(targets.copy(fatG = it)) } })
+        DailyTargetField("碳水", "g", targets.carbsG, 1..800, Modifier.weight(1f),
+            enabled, allowDecimals, onChange?.let { change -> { change(targets.copy(carbsG = it)) } })
     }
 }
 
 @Composable
-private fun EditableTargetCard(
+private fun DailyTargetField(
     title: String,
     unit: String,
-    value: Int,
+    value: Float,
     range: IntRange,
-    modifier: Modifier = Modifier,
-    onValueChange: (Int) -> Unit,
+    modifier: Modifier,
+    enabled: Boolean,
+    allowDecimals: Boolean,
+    onValueChange: ((Float) -> Unit)?,
 ) {
-    InputDialogPreferenceRow(
-        title = title,
-        unit = unit,
-        value = value,
-        range = range,
-        content = { openDialog ->
-            RecommendCard(
-                label = title,
-                value = value.toString(),
-                unit = unit,
-                modifier = modifier.clip(RoundedCornerShape(12.dp))
-                    .clickable(role = Role.Button, onClickLabel = "修改${title}目标", onClick = openDialog)
-                    .padding(vertical = 12.dp),
-            )
-        },
-        onValueChange = onValueChange,
-    )
+    val cell: @Composable ((() -> Unit)?) -> Unit = { openDialog ->
+        val interaction = if (openDialog == null) Modifier else Modifier.clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = enabled, role = Role.Button, onClickLabel = "修改${title}目标", onClick = openDialog)
+        RecommendCard(title, formatMacro(value), unit, modifier.then(interaction).padding(vertical = 12.dp))
+    }
+    if (onValueChange == null) {
+        cell(null)
+    } else if (allowDecimals) {
+        var showDialog by rememberSaveable { mutableStateOf(false) }
+        var draft by rememberSaveable { mutableStateOf(value.display()) }
+        cell { draft = value.display(); showDialog = true }
+        val parsed = draft.replace(',', '.').toFloatOrNull()?.takeIf { it in range.first.toFloat()..range.last.toFloat() }
+        AnimatedOverlayDialog(
+            title = "${title}目标", summary = "${range.first}–${range.last} $unit",
+            show = showDialog, onDismissRequest = { showDialog = false },
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextField(value = draft, onValueChange = { draft = it }, label = unit, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                PlanButton("确定", { parsed?.let(onValueChange); showDialog = false },
+                    enabled = parsed != null, primary = true)
+            }
+        }
+    } else {
+        InputDialogPreferenceRow(
+            title = title,
+            unit = unit,
+            value = value.toInt(),
+            range = range,
+            content = { cell(it) },
+            onValueChange = { onValueChange(it.toFloat()) },
+        )
+    }
 }
 
 @Composable

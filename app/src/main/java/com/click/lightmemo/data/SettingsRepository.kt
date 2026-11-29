@@ -75,6 +75,7 @@ data class AppSettings(
     val carbsTargetG: Float = 0f,
     val fitnessGoal: FitnessGoal = FitnessGoal.MAINTAIN,
     val targetHistory: List<TargetHistoryEntry> = emptyList(),
+    val targetPlan: TargetPlanSchedule = TargetPlanSchedule(),
     val heightCm: Float = 0f,
     val weightKg: Float = 0f,
     val ageYears: Int = 0,
@@ -185,8 +186,15 @@ data class AppSettings(
         get() = DailyTargets(dailyCalorieTarget, effectiveProteinG.takeIf { it > 0f } ?: 120f,
             effectiveFatG.takeIf { it > 0f } ?: 60f, effectiveCarbsG.takeIf { it > 0f } ?: 250f)
 
-    fun targetsForDate(epochDay: Long): DailyTargets = targetHistory
-        .filter { epochDay <= it.throughEpochDay }.minByOrNull { it.throughEpochDay }?.targets ?: currentTargets
+    private fun historicalTargets(epochDay: Long): DailyTargets? = targetHistory
+        .filter { epochDay <= it.throughEpochDay }.minByOrNull { it.throughEpochDay }?.targets
+
+    fun generalTargetsForDate(epochDay: Long): DailyTargets = historicalTargets(epochDay) ?: currentTargets
+
+    fun targetsForDate(epochDay: Long, useDefaultMacros: Boolean = true): DailyTargets =
+        targetPlan.activeDay(epochDay)?.targets ?: historicalTargets(epochDay) ?:
+            if (useDefaultMacros) currentTargets
+            else DailyTargets(dailyCalorieTarget, effectiveProteinG, effectiveFatG, effectiveCarbsG)
 
     /** 手动营养目标；未设置时回落到推荐值 */
     val effectiveProteinG: Float
@@ -332,6 +340,7 @@ class SettingsRepository(
                 put("carbsTargetG", current.carbsTargetG.toDouble())
                 put("fitnessGoal", current.fitnessGoal.name)
                 put("targetHistory", JSONArray(settingsJson.encodeToString(current.targetHistory)))
+                put("targetPlan", JSONObject(settingsJson.encodeToString(current.targetPlan)))
                 put("heightCm", current.heightCm.toDouble())
                 put("weightKg", current.weightKg.toDouble())
                 put("ageYears", current.ageYears)
@@ -366,6 +375,14 @@ class SettingsRepository(
 
     /** Restores the settings portion of a complete app backup. */
     suspend fun importBackupJson(settingsJsonObject: JSONObject, foodPresetsJson: JSONArray) {
+        val importedPlan = settingsJsonObject.optJSONObject("targetPlan")?.let {
+            settingsJson.decodeFromString<TargetPlanSchedule>(it.toString()).also { plan ->
+                plan.days.forEach { (epoch, saved) ->
+                    validatePlannedDay(saved.day)
+                    require(epoch == saved.day.epochDay) { "备份计划日期不匹配：${saved.day.date}" }
+                }
+            }
+        } ?: TargetPlanSchedule()
         val importedPresets = runCatching {
             settingsJson.decodeFromString<List<ApiPreset>>(
                 settingsJsonObject.getJSONArray("apiPresets").toString(),
@@ -440,6 +457,7 @@ class SettingsRepository(
             }?.name ?: FitnessGoal.MAINTAIN.name
             prefs[Keys.TARGET_HISTORY] = settingsJson.encodeToString(decodeTargetHistory(
                 settingsJsonObject.optJSONArray("targetHistory")?.toString()))
+            prefs[Keys.TARGET_PLAN] = settingsJson.encodeToString(importedPlan)
             prefs[Keys.HEIGHT] = floatValue("heightCm", defaults.heightCm)
             prefs[Keys.WEIGHT] = floatValue("weightKg", defaults.weightKg)
             prefs[Keys.AGE] = settingsJsonObject.optInt("ageYears", defaults.ageYears)
@@ -497,6 +515,7 @@ class SettingsRepository(
         val MODEL = stringPreferencesKey("model")
         val FITNESS_GOAL = stringPreferencesKey("fitness_goal")
         val TARGET_HISTORY = stringPreferencesKey("target_history")
+        val TARGET_PLAN = stringPreferencesKey("target_plan")
         val TARGET = floatPreferencesKey("daily_target")
         val HEIGHT = floatPreferencesKey("height_cm")
         val WEIGHT = floatPreferencesKey("weight_kg")
@@ -589,6 +608,7 @@ class SettingsRepository(
             carbsTargetG = prefs[Keys.CARBS] ?: 0f,
             fitnessGoal = FitnessGoal.entries.firstOrNull { it.name == prefs[Keys.FITNESS_GOAL] } ?: FitnessGoal.MAINTAIN,
             targetHistory = decodeTargetHistory(prefs[Keys.TARGET_HISTORY]),
+            targetPlan = decodeTargetPlan(prefs[Keys.TARGET_PLAN]),
             heightCm = prefs[Keys.HEIGHT] ?: 0f,
             weightKg = prefs[Keys.WEIGHT] ?: 0f,
             ageYears = prefs[Keys.AGE] ?: 0,
@@ -822,6 +842,34 @@ class SettingsRepository(
         settingsJson.decodeFromString<List<TargetHistoryEntry>>(raw ?: "[]")
             .sortedBy { it.throughEpochDay }
     }.getOrDefault(emptyList())
+
+    private fun decodeTargetPlan(raw: String?): TargetPlanSchedule =
+        raw?.let { settingsJson.decodeFromString<TargetPlanSchedule>(it) } ?: TargetPlanSchedule()
+
+    private suspend fun updateTargetPlan(transform: (TargetPlanSchedule) -> TargetPlanSchedule) {
+        store.edit { prefs ->
+            val current = decodeTargetPlan(prefs[Keys.TARGET_PLAN])
+            prefs[Keys.TARGET_PLAN] = settingsJson.encodeToString(transform(current))
+        }
+    }
+
+    suspend fun applyTargetPlan(
+        draft: TargetPlanDraft,
+        overwriteManual: Map<Long, SavedTargetDay>,
+        enable: Boolean,
+        todayEpochDay: Long = java.time.LocalDate.now().toEpochDay(),
+    ) = updateTargetPlan { it.apply(draft, overwriteManual, enable, todayEpochDay) }
+
+    suspend fun saveTargetPlanDay(day: PlannedTargetDay) {
+        validatePlannedDay(day)
+        updateTargetPlan { it.copy(days = it.days + (day.epochDay to SavedTargetDay(day, manuallyEdited = true))) }
+    }
+
+    suspend fun removeTargetPlanDay(epochDay: Long) =
+        updateTargetPlan { it.copy(days = it.days - epochDay) }
+
+    suspend fun setTargetPlanEnabled(enabled: Boolean, todayEpochDay: Long = java.time.LocalDate.now().toEpochDay()) =
+        updateTargetPlan { it.setEnabled(enabled, todayEpochDay) }
 
     private fun preserveHistoricalTargets(prefs: androidx.datastore.preferences.core.MutablePreferences,
         todayEpochDay: Long = java.time.LocalDate.now().toEpochDay()) {

@@ -5,6 +5,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.click.lightmemo.data.FoodDatabase
 import com.click.lightmemo.data.AppSettings
 import com.click.lightmemo.data.FoodLogRepository
+import com.click.lightmemo.data.TargetPlanSchedule
+import com.click.lightmemo.data.planFormatExample
 import com.click.lightmemo.domain.FoodLog
 import com.click.lightmemo.domain.MealType
 import com.click.lightmemo.domain.Nutrition
@@ -62,5 +64,22 @@ class LocalNutritionProviderTest {
         assertEquals(settings.effectiveProteinG.toDouble(), targets.getDouble("protein_g"), 0.0)
         assertEquals(settings.effectiveCarbsG.toDouble(), targets.getDouble("carbohydrates_g"), 0.0)
         assertEquals(settings.effectiveFatG.toDouble(), targets.getDouble("fat_g"), 0.0)
+    }
+
+    @Test fun enabledPlanSuppliesAllTargetsAndPauseRestoresUnsetMacros() {
+        val date = LocalDate.now()
+        val epoch = date.toEpochDay()
+        val zone = java.time.ZoneId.systemDefault()
+        val schedule = TargetPlanSchedule().apply(planFormatExample(date), emptyMap(), true, epoch)
+        val settings = AppSettings(targetPlan = schedule)
+        val result = nutritionResult(emptyList(), date, zone, settings)
+        val targets = result.getJSONObject("targets")
+        assertEquals(2100.0, targets.getDouble("calories_kcal"), 0.0)
+        assertEquals(130.0, targets.getDouble("protein_g"), 0.0)
+        assertEquals(0, result.getJSONArray("missing_fields").length())
+        val paused = settings.copy(targetPlan = schedule.setEnabled(false, epoch))
+        val fallback = nutritionResult(emptyList(), date, zone, paused).getJSONObject("targets")
+        assertEquals(1800.0, fallback.getDouble("calories_kcal"), 0.0)
+        assertTrue(fallback.isNull("protein_g"))
     }
 }

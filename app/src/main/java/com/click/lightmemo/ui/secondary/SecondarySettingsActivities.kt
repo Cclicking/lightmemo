@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigationevent.OnBackInvokedDefaultInput
@@ -40,7 +41,6 @@ import com.click.lightmemo.ui.screens.ApiSettingsScreen
 import com.click.lightmemo.ui.screens.ApiConfigurationScreen
 import com.click.lightmemo.ui.screens.PromptSettingsScreen
 import com.click.lightmemo.ui.screens.AppearanceSettingsScreen
-import com.click.lightmemo.ui.screens.CalorieTargetScreen
 import com.click.lightmemo.ui.screens.DataManagementScreen
 import com.click.lightmemo.ui.screens.PersonalFoodMemoryScreen
 import com.click.lightmemo.viewmodel.PersonalFoodMemoryViewModel
@@ -73,7 +73,13 @@ import top.yukonga.miuix.kmp.icon.os4.Unpin
 abstract class SecondarySettingsActivity : ComponentActivity() {
     protected abstract val pageTitle: String
     protected open val hasPageEndAction: Boolean = false
+    protected open val headerBlurOverhang: Dp = Dp.Unspecified
+    protected open val alwaysShowHeaderBlur: Boolean = false
+    protected open val hasPageHeader: Boolean = false
     protected open fun onPageBack() = finish()
+
+    @Composable
+    protected open fun PageHeader(scrollBehavior: SharedScrollBehavior) = Unit
 
     @Composable
     protected open fun PageEndAction(
@@ -137,6 +143,9 @@ abstract class SecondarySettingsActivity : ComponentActivity() {
                         SecondaryPageShell(
                             title = pageTitle,
                             onBack = ::onPageBack,
+                            headerBlurOverhang = headerBlurOverhang,
+                            alwaysShowHeaderBlur = alwaysShowHeaderBlur,
+                            headerBelowTitle = if (hasPageHeader) { scroll -> PageHeader(scroll) } else null,
                             endAction = if (hasPageEndAction) {
                                 { backdrop, backdropAlpha, shadowAlpha ->
                                     PageEndAction(backdrop, backdropAlpha, shadowAlpha)
@@ -226,25 +235,6 @@ class PromptSettingsActivity : SecondarySettingsActivity() {
     @Composable
     override fun PageContent(settingsVm: SettingsViewModel, backupVm: BackupViewModel, contentPadding: PaddingValues, scrollBehavior: SharedScrollBehavior) {
         PromptSettingsScreen(settingsVm, contentPadding, scrollBehavior, rememberLazyListState())
-    }
-}
-
-class CalorieTargetActivity : SecondarySettingsActivity() {
-    override val pageTitle = "每日目标"
-
-    @Composable
-    override fun PageContent(
-        settingsVm: SettingsViewModel,
-        backupVm: BackupViewModel,
-        contentPadding: PaddingValues,
-        scrollBehavior: SharedScrollBehavior,
-    ) {
-        CalorieTargetScreen(
-            viewModel = settingsVm,
-            contentPadding = contentPadding,
-            scrollBehavior = scrollBehavior,
-            listState = rememberLazyListState(),
-        )
     }
 }
 
@@ -479,10 +469,7 @@ class EditFoodActivity : SecondarySettingsActivity() {
             contentPadding = contentPadding,
             scrollBehavior = scrollBehavior,
             listState = rememberLazyListState(),
-            calorieTarget = settings.dailyCalorieTarget,
-            proteinTarget = settings.effectiveProteinG.takeIf { it > 0f } ?: 120f,
-            carbsTarget = settings.effectiveCarbsG.takeIf { it > 0f } ?: 250f,
-            fatTarget = settings.effectiveFatG.takeIf { it > 0f } ?: 60f,
+            settings = settings,
             palette = settings.colorPalette.toComposeColors(),
             onSaved = { finish() },
             onExit = { finish() },

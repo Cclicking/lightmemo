@@ -78,10 +78,7 @@ fun EditFoodScreen(
     contentPadding: PaddingValues,
     scrollBehavior: SharedScrollBehavior,
     listState: LazyListState,
-    calorieTarget: Float,
-    proteinTarget: Float,
-    carbsTarget: Float,
-    fatTarget: Float,
+    settings: com.click.lightmemo.data.AppSettings,
     palette: FoodPaletteColors,
     onSaved: () -> Unit,
     onExit: () -> Unit,
@@ -126,6 +123,7 @@ fun EditFoodScreen(
     val databaseSearch = state.databaseSearch
     val editingAddComponent = databaseSearch?.componentId == EditFoodViewModel.NewComponentId
     val parsedDate = runCatching { LocalDate.parse(dateInput) }.getOrNull()
+    val targets = settings.targetsForDate((parsedDate ?: safeEntryDate).toEpochDay())
     val parsedTime = runCatching { LocalTime.parse(timeInput) }.getOrNull()
     val valid = editor.validatedFood() != null
 
@@ -364,10 +362,10 @@ fun EditFoodScreen(
         item {
             EditNutritionSummary(
                 nutrition = draft.nutrition,
-                calorieTarget = calorieTarget,
-                proteinTarget = proteinTarget,
-                carbsTarget = carbsTarget,
-                fatTarget = fatTarget,
+                calorieTarget = targets.calories,
+                proteinTarget = targets.proteinG,
+                carbsTarget = targets.carbsG,
+                fatTarget = targets.fatG,
                 palette = palette,
                 enabled = !busy,
                 onNutritionField = { nutritionField = it },

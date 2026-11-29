@@ -1,6 +1,7 @@
 package com.click.lightmemo
 
 import android.app.Application
+import androidx.lifecycle.ViewModelStore
 import com.click.lightmemo.data.FoodLogRepository
 import com.click.lightmemo.data.SettingsRepository
 import com.click.lightmemo.data.TeachingTips
@@ -25,6 +26,7 @@ import kotlinx.coroutines.launch
 
 class FoodApp : Application() {
     internal val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    internal val targetPlanSessions = mutableMapOf<String, ViewModelStore>()
     internal val teachingTips by lazy { TeachingTips(this, appScope) }
     lateinit var foodLogRepository: FoodLogRepository
         private set

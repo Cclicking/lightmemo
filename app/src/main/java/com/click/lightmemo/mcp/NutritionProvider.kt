@@ -37,17 +37,17 @@ internal fun nutritionResult(logs: List<FoodLog>, date: LocalDate, zone: ZoneId,
         put("protein_g", total.proteinG)
         put("carbohydrates_g", total.carbsG)
         put("fat_g", total.fatG)
-        // Use target settings: manual macro targets fall back to profile recommendations.
+        val effective = settings.targetsForDate(date.toEpochDay(), useDefaultMacros = false)
         val targets = JSONObject()
         val missing = JSONArray()
         fun target(name: String, value: Float) {
             if (value.isFinite() && value > 0f) targets.put(name, value.toDouble())
             else { targets.put(name, JSONObject.NULL); missing.put("targets.$name") }
         }
-        target("calories_kcal", settings.dailyCalorieTarget)
-        target("protein_g", settings.effectiveProteinG)
-        target("carbohydrates_g", settings.effectiveCarbsG)
-        target("fat_g", settings.effectiveFatG)
+        target("calories_kcal", effective.calories)
+        target("protein_g", effective.proteinG)
+        target("carbohydrates_g", effective.carbsG)
+        target("fat_g", effective.fatG)
         put("targets", targets)
         put("missing_fields", missing)
         put("message", if (logs.isEmpty()) "今天尚未记录饮食，不代表没有摄入。" else "仅包含轻食记今天已记录的饮食摄入。")
