@@ -20,7 +20,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -147,12 +146,12 @@ class WidgetEditActivity : SecondarySettingsActivity() {
 
         val preferences = remember { WidgetPreferences(this) }
         val settings by settingsVm.settings.collectAsState()
-        val repository = (application as FoodApp).foodLogRepository
+        val app = application as FoodApp
+        val repository = app.foodLogRepository
         val logs by remember(repository) { repository.allLogs() }.collectAsState(initial = emptyList())
         val totals = remember(logs) {
             logs.groupBy { it.dateEpochDay }.mapValues { (_, entries) -> entries.fold(Nutrition()) { total, entry -> total + entry.nutrition } }
         }
-        val scope = rememberCoroutineScope()
         var savedRevision by remember { mutableIntStateOf(0) }
         var radius by remember(id, savedRevision) {
             mutableFloatStateOf(preferences.cornerRadius(id, kind))
@@ -168,7 +167,7 @@ class WidgetEditActivity : SecondarySettingsActivity() {
         }
 
         fun updateWidget() {
-            scope.launch { FoodWidgets.updateAll(this@WidgetEditActivity) }
+            app.appScope.launch { FoodWidgets.updateAll(app) }
         }
 
         fun saveAndUpdate() {

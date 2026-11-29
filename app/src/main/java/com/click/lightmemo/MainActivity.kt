@@ -9,9 +9,14 @@ import com.click.lightmemo.ui.basic.CollapsibleTopAppBarDefaults
 import com.click.lightmemo.ui.basic.rememberCollapsibleTopAppBarState
 import com.click.lightmemo.ui.basic.rememberSharedScrollBehavior
 import com.click.lightmemo.ui.basic.LiquidTopBarButton
+import com.click.lightmemo.ui.components.AppIcons
 import com.click.lightmemo.ui.components.LocalGlassControlsBackdrop
 import com.click.lightmemo.ui.components.LiquidAddButton
 import com.click.lightmemo.ui.components.ScheduleBottomBar
+import com.click.lightmemo.ui.components.TopBarTeachingBubble
+import com.click.lightmemo.ui.components.shouldShow
+import com.click.lightmemo.ui.components.teachingTips
+import com.click.lightmemo.data.TeachingTip
 import com.click.lightmemo.ui.overlay.BlurBottomSheet
 import com.click.lightmemo.ui.overlay.LocalSheetTopBarMaterial
 import com.click.lightmemo.ui.utils.LocalOverScrollState
@@ -55,6 +60,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import androidx.activity.result.contract.ActivityResultContracts
@@ -108,7 +114,6 @@ import top.yukonga.miuix.kmp.icon.os4.Delete
 import top.yukonga.miuix.kmp.icon.os4.GridView
 import top.yukonga.miuix.kmp.icon.os4.Import
 import top.yukonga.miuix.kmp.icon.os4.Months
-import top.yukonga.miuix.kmp.icon.os4.Settings
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -405,6 +410,8 @@ fun FoodAppRoot() {
                 else -> AppTab.entries[selectedTab].title
             }
 
+            val tips = teachingTips()
+
             @Composable
             fun MainTopBar() {
                 CollapsibleTopAppBar(
@@ -431,20 +438,28 @@ fun FoodAppRoot() {
                                         backdropAlpha = glassAlpha,
                                         shadowAlpha = shadowAlpha,
                                     )
-                                    LiquidTopBarButton(
-                                        onClick = {
-                                            val ids = selectedFoodIds
-                                            if (ids.isNotEmpty()) {
-                                                selectedFoodIds = emptySet()
-                                                todayVm.importSelected(ids)
-                                            }
-                                        },
-                                        backdrop = backdrop,
-                                        icon = MiuixIcons.Os4.Import,
-                                        contentDescription = "再记一次",
-                                        backdropAlpha = glassAlpha,
-                                        shadowAlpha = shadowAlpha,
-                                    )
+                                    val tip = TeachingTip.REPEAT_RECORD
+                                    val showTip = tips.shouldShow(tip) && !showAdd &&
+                                        !showDatePicker && !showDeleteSelectedConfirm && !showUpdateDialog
+                                    TopBarTeachingBubble(
+                                        text = if (showTip) stringResource(R.string.teaching_repeat_record) else null,
+                                    ) {
+                                        LiquidTopBarButton(
+                                            onClick = {
+                                                val ids = selectedFoodIds
+                                                if (ids.isNotEmpty()) {
+                                                    tips.complete(tip)
+                                                    selectedFoodIds = emptySet()
+                                                    todayVm.importSelected(ids)
+                                                }
+                                            },
+                                            backdrop = backdrop,
+                                            icon = MiuixIcons.Os4.Import,
+                                            contentDescription = "再记一次",
+                                            backdropAlpha = glassAlpha,
+                                            shadowAlpha = shadowAlpha,
+                                        )
+                                    }
                                 }
                             }
                         } else { { glassAlpha, shadowAlpha ->
@@ -497,7 +512,7 @@ fun FoodAppRoot() {
                                     )
                                 },
                                 backdrop = backdrop,
-                                icon = MiuixIcons.Os4.Settings,
+                                icon = AppIcons.settings,
                                 contentDescription = "推荐设置",
                                 backdropAlpha = glassAlpha,
                                 shadowAlpha = shadowAlpha,

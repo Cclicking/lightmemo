@@ -33,15 +33,18 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.click.lightmemo.R
 import com.click.lightmemo.domain.MealType
 import com.click.lightmemo.domain.FoodComponent
 import com.click.lightmemo.domain.MealRecognition
 import com.click.lightmemo.domain.RecognizedDish
 import com.click.lightmemo.domain.RecognitionStage
 import com.click.lightmemo.ui.components.AnimatedOverlayDialog
+import com.click.lightmemo.ui.components.TeachingBubble
 import com.click.lightmemo.ui.theme.FoodPaletteColors
 import com.click.lightmemo.ui.utils.overScrollVertical
 import kotlin.math.abs
@@ -71,6 +74,7 @@ internal fun DishResultCard(
     onReplaceComponent: (FoodComponent) -> Unit,
     onReplaceDish: (RecognizedDish) -> Unit,
     enabled: Boolean,
+    showNameHint: Boolean,
 ) {
     var showDelete by remember(dish.id) { mutableStateOf(false) }
     var expanded by remember(dish.id) { mutableStateOf(true) }
@@ -105,10 +109,17 @@ internal fun DishResultCard(
         insideMargin = PaddingValues(0.dp),
     ) {
         Column {
+            if (showNameHint) {
+                TeachingBubble(
+                    text = stringResource(R.string.teaching_replace_recognized_food),
+                    pointsUp = false,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                )
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp),
+                    .padding(start = 16.dp, top = if (showNameHint) 4.dp else 16.dp, end = 16.dp, bottom = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {

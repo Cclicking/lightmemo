@@ -41,7 +41,10 @@ import com.click.lightmemo.domain.FoodComponent
 import com.click.lightmemo.domain.MealRecognition
 import com.click.lightmemo.domain.RecognizedDish
 import com.click.lightmemo.domain.RecognitionStage
+import com.click.lightmemo.data.TeachingTip
 import com.click.lightmemo.ui.components.AnimatedOverlayDialog
+import com.click.lightmemo.ui.components.shouldShow
+import com.click.lightmemo.ui.components.teachingTips
 import com.click.lightmemo.ui.theme.FoodPaletteColors
 import com.click.lightmemo.ui.utils.overScrollVertical
 import kotlin.math.abs
@@ -94,6 +97,11 @@ internal fun ReviewContent(
     val calorieColor = if (total.caloriesKcal > 1800.0) palette.overTarget else palette.calorie
     var replacingDish by remember { mutableStateOf<RecognizedDish?>(null) }
     var replacementName by remember { mutableStateOf("") }
+    val tips = teachingTips()
+    val tip = TeachingTip.REPLACE_RECOGNIZED_FOOD
+    val showNameHint = tips.shouldShow(tip) && !recognizing
+    val editableDishes = result.dishes.filter { it.nutritionLabel == null }
+    val nameHintDishId = if (showNameHint) editableDishes.firstOrNull()?.id else null
     AnimatedOverlayDialog(
         show = replacingDish != null,
         title = "更换菜品",
@@ -193,7 +201,7 @@ internal fun ReviewContent(
         }
 
         // 每道菜一张可折叠卡片
-        items(result.dishes.filter { it.nutritionLabel == null }, key = { it.id }) { dish ->
+        items(editableDishes, key = { it.id }) { dish ->
             memorySuggestions.find { it.dishId == dish.id }?.let { suggestion ->
                 val memory = suggestion.match.memory
                 Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -233,12 +241,17 @@ internal fun ReviewContent(
                 onWeightChange = onWeightChange,
                 onRemoveComponent = onRemoveComponent,
                 onRemoveDish = onRemoveDish,
-                onReplaceComponent = onReplaceComponent,
+                onReplaceComponent = {
+                    tips.complete(tip)
+                    onReplaceComponent(it)
+                },
                 onReplaceDish = {
+                    tips.complete(tip)
                     replacingDish = it
                     replacementName = it.name
                 },
                 enabled = !recognizing,
+                showNameHint = dish.id == nameHintDishId,
             )
         }
 

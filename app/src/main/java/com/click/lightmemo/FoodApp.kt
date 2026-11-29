@@ -3,6 +3,7 @@ package com.click.lightmemo
 import android.app.Application
 import com.click.lightmemo.data.FoodLogRepository
 import com.click.lightmemo.data.SettingsRepository
+import com.click.lightmemo.data.TeachingTips
 import com.click.lightmemo.data.FoodDatabase
 import com.click.lightmemo.data.PersonalFoodMemoryRepository
 import com.click.lightmemo.data.RecommendationRepository
@@ -24,6 +25,7 @@ import kotlinx.coroutines.launch
 
 class FoodApp : Application() {
     internal val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    internal val teachingTips by lazy { TeachingTips(this, appScope) }
     lateinit var foodLogRepository: FoodLogRepository
         private set
     lateinit var settingsRepository: SettingsRepository

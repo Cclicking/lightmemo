@@ -8,6 +8,8 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Rect
+import android.graphics.drawable.BitmapDrawable
 import android.util.SizeF
 import android.view.View
 import android.widget.FrameLayout
@@ -18,8 +20,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.click.lightmemo.R
 import com.click.lightmemo.data.AppSettings
 import com.click.lightmemo.domain.Nutrition
+import com.click.lightmemo.ui.components.AppIcons
 import java.io.File
 import java.time.LocalDate
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -85,6 +90,75 @@ class FoodWidgetsTest {
                 renderSheet(themed, dark, dp)
             }
         }
+    }
+
+    @Test fun quickButtonsUpdateDrawableAndDescriptionOnReapply() {
+        val prefs = WidgetPreferences(context)
+        val id = 93000
+        val buttons = mapOf(
+            "camera" to R.id.widget_camera,
+            "gallery" to R.id.widget_gallery,
+            "manual" to R.id.widget_manual,
+        )
+        fun render(today: LocalDate) = FoodWidgets.render(
+            context, id, WidgetKind.QUICK, SizeF(160f, 90f), AppSettings(),
+            emptyMap(), Nutrition(), today, "",
+        )
+        fun expectedBitmap(action: WidgetAction, today: LocalDate): Bitmap = when (action) {
+            WidgetAction.CAMERA -> QuickWidgetIcons.bitmap(context, R.drawable.ic_shortcut_camera_glyph)
+            WidgetAction.GALLERY -> QuickWidgetIcons.bitmap(context, R.drawable.ic_shortcut_gallery_glyph)
+            WidgetAction.MANUAL -> QuickWidgetIcons.bitmap(context, R.drawable.ic_shortcut_text_glyph)
+            WidgetAction.TODAY -> QuickWidgetIcons.bitmap(AppIcons.today(today.dayOfMonth))
+            WidgetAction.STATS -> QuickWidgetIcons.bitmap(AppIcons.stats)
+            WidgetAction.RECOMMEND -> QuickWidgetIcons.bitmap(AppIcons.recommend)
+            WidgetAction.SETTINGS -> QuickWidgetIcons.bitmap(AppIcons.settings)
+        }
+        try {
+            instrumentation.runOnMainSync {
+                val firstDate = LocalDate.of(2026, 9, 22)
+                val view = render(firstDate).apply(context, FrameLayout(context))
+                val density = context.resources.displayMetrics.density
+                val width = (160 * density).roundToInt()
+                val height = (90 * density).roundToInt()
+                view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+                view.layout(0, 0, width, height)
+                val diameters = mutableListOf<Int>()
+                for (offset in WidgetAction.entries.indices) {
+                    val today = firstDate.plusDays(offset.toLong())
+                    val actions = buttons.keys.mapIndexed { index, slot ->
+                        slot to WidgetAction.entries[(offset + index) % WidgetAction.entries.size]
+                    }.toMap()
+                    actions.forEach { (slot, action) -> prefs.setAction(id, slot, action) }
+                    render(today).reapply(context, view)
+                    actions.forEach { (slot, action) ->
+                        val button = view.findViewById<ImageView>(buttons.getValue(slot))
+                        assertEquals(action.title, button.contentDescription.toString())
+                        assertTrue("$slot: $action", expectedBitmap(action, today).sameAs((button.drawable as BitmapDrawable).bitmap))
+                        val bounds = visibleGlyphBounds(button)
+                        assertFalse("$slot: $action", bounds.isEmpty)
+                        assertTrue("$slot: $action", abs(bounds.exactCenterX() - button.width / 2f) <= 1.5f)
+                        assertTrue("$slot: $action", abs(bounds.exactCenterY() - button.height / 2f) <= 1.5f)
+                        diameters += maxOf(bounds.width(), bounds.height())
+                    }
+                }
+                assertTrue("Glyph sizes in pixels: $diameters", diameters.max() - diameters.min() <= 2)
+            }
+        } finally {
+            prefs.delete(id)
+        }
+    }
+
+    private fun visibleGlyphBounds(button: ImageView): Rect {
+        val bitmap = Bitmap.createBitmap(button.width, button.height, Bitmap.Config.ARGB_8888)
+        button.draw(Canvas(bitmap))
+        val bounds = Rect()
+        for (y in 0 until bitmap.height) {
+            for (x in 0 until bitmap.width) {
+                if (Color.alpha(bitmap.getPixel(x, y)) >= 128) bounds.union(x, y, x + 1, y + 1)
+            }
+        }
+        return bounds
     }
 
     @Test fun heatmapUsesHostThemeWithoutRegeneratingRemoteViews() {

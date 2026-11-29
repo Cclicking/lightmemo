@@ -229,10 +229,11 @@ object FoodWidgets {
         val height = (size.height * density - marginTopPx - marginBottomPx - padding * 2 -
             textHeight(22 * designScale) - textHeight(40 * designScale, true) - 4 * density)
             .toInt().coerceAtLeast(1)
-        fun click(view: Int, slot: String, default: WidgetAction) {
+        fun click(view: Int, slot: String, default: WidgetAction, showIcon: Boolean = false) {
             val action = preferences.action(id, slot, default)
             views.setOnClickPendingIntent(view, pendingAction(context, id, slot, action))
             views.setContentDescription(view, action.title)
+            if (showIcon) QuickWidgetIcons.bind(context, views, view, action, today)
         }
         when (kind) {
             WidgetKind.STREAK -> {
@@ -266,9 +267,9 @@ object FoodWidgets {
                 views.setOnClickPendingIntent(R.id.widget_refresh, PendingIntent.getBroadcast(context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             }
             WidgetKind.QUICK -> {
-                click(R.id.widget_camera, "camera", WidgetAction.CAMERA)
-                click(R.id.widget_gallery, "gallery", WidgetAction.GALLERY)
-                click(R.id.widget_manual, "manual", WidgetAction.MANUAL)
+                click(R.id.widget_camera, "camera", WidgetAction.CAMERA, showIcon = true)
+                click(R.id.widget_gallery, "gallery", WidgetAction.GALLERY, showIcon = true)
+                click(R.id.widget_manual, "manual", WidgetAction.MANUAL, showIcon = true)
             }
         }
         return views

@@ -5,6 +5,9 @@
     <string name="nav_stats">统计</string>
     <string name="nav_mine">我的</string>
     <string name="nav_settings">设置</string>
+    <string name="teaching_repeat_record">点此再记一次</string>
+    <string name="teaching_add_preset">点此加入预设</string>
+    <string name="teaching_replace_recognized_food">点击菜品名或成分名可更换</string>
     <string name="recognition_notification_channel">食物识别</string>
     <string name="shortcut_camera">拍照识别</string>
     <string name="shortcut_camera_long">拍摄食物并识别热量</string>

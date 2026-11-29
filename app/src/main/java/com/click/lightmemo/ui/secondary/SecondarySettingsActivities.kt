@@ -20,14 +20,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigationevent.OnBackInvokedDefaultInput
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.rememberNavigationEventDispatcherOwner
 import com.click.lightmemo.LocalGlassSupported
+import com.click.lightmemo.R
+import com.click.lightmemo.data.TeachingTip
 import com.click.lightmemo.ui.basic.LiquidTopBarButton
 import com.click.lightmemo.ui.basic.SharedScrollBehavior
+import com.click.lightmemo.ui.components.TopBarTeachingBubble
+import com.click.lightmemo.ui.components.shouldShow
+import com.click.lightmemo.ui.components.teachingTips
 import com.click.lightmemo.ui.nav.SecondaryPageShell
 import com.click.lightmemo.ui.screens.AboutScreen
 import com.click.lightmemo.ui.screens.ApiSettingsScreen
@@ -435,15 +441,25 @@ class EditFoodActivity : SecondarySettingsActivity() {
         val state by editVm.uiState.collectAsState()
         val name = state.draft?.food?.name?.trim().orEmpty()
         val pinned = name.isNotEmpty() && state.pinnedNames.contains(name)
-        LiquidTopBarButton(
-            onClick = editVm::toggleDraftPreset,
-            backdrop = backdrop,
-            icon = if (pinned) MiuixIcons.Os4.Unpin else MiuixIcons.Os4.Pin,
-            contentDescription = if (pinned) "取消预设" else "加入预设",
-            iconSize = 24.dp,
-            backdropAlpha = backdropAlpha,
-            shadowAlpha = shadowAlpha,
-        )
+        val tips = teachingTips()
+        val tip = TeachingTip.ADD_PRESET
+        val canAddPreset = !pinned && !state.loading && !state.saving && !state.pinning &&
+            state.draft?.validatedFood() != null
+        val showTip = tips.shouldShow(tip) && canAddPreset && !state.showLeaveConfirm && state.databaseSearch == null
+        TopBarTeachingBubble(text = if (showTip) stringResource(R.string.teaching_add_preset) else null) {
+            LiquidTopBarButton(
+                onClick = {
+                    if (canAddPreset) tips.complete(tip)
+                    editVm.toggleDraftPreset()
+                },
+                backdrop = backdrop,
+                icon = if (pinned) MiuixIcons.Os4.Unpin else MiuixIcons.Os4.Pin,
+                contentDescription = if (pinned) "取消预设" else "加入预设",
+                iconSize = 24.dp,
+                backdropAlpha = backdropAlpha,
+                shadowAlpha = shadowAlpha,
+            )
+        }
     }
 
     @Composable

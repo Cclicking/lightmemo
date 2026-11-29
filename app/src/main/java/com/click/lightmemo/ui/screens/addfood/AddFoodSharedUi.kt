@@ -146,11 +146,7 @@ internal fun MealTagRow(
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // Keep the three most common options visible first; the remaining options stay
-        // available by horizontal scrolling instead of being squeezed into tiny pills.
-        (listOf("少油", "少盐", "清淡") + DefaultMealTags.filterNot {
-            it == "少油" || it == "少盐" || it == "清淡"
-        }).forEach { tag ->
+        DefaultMealTags.forEach { tag ->
             MealTagChip(
                 label = tag,
                 selected = tag in selectedTags,

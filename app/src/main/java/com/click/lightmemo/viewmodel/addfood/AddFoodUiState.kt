@@ -135,6 +135,6 @@ fun mealTypeForMinuteOfDay(minuteOfDay: Int): MealType {
     }
 }
 
-val DefaultMealTags = listOf("无糖", "少油", "少盐", "清淡", "两人份", "三人份", "外食")
+val DefaultMealTags = listOf("两人份", "三人份", "少油", "少盐", "清淡", "无糖", "外食")
 
 val MealPortionTags = setOf("两人份", "三人份")
