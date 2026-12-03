@@ -697,6 +697,8 @@ fun FoodAppRoot() {
                         sheetOffsetDp = statusBarsPadding + 5.dp,
                         resizeForIme = addState.step != AddStep.Chat,
                         extendedTopBarBlur = addState.step == AddStep.Chat,
+                        snapTopBarMaterialOnScroll = addState.step == AddStep.PresetList ||
+                            addState.step is AddStep.Review,
                         onDismissRequest = { if (!addState.saving) showAdd = false },
                         onSheetContentBackdropCreated = { sheetContentBackdrop = it },
                         startAction = {

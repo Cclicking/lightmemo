@@ -114,6 +114,7 @@ fun BlurBottomSheet(
     skipEnterAnimation: Boolean = false,
     resizeForIme: Boolean = true,
     extendedTopBarBlur: Boolean = false,
+    snapTopBarMaterialOnScroll: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val visibleState = remember { mutableStateOf(show) }
@@ -159,6 +160,7 @@ fun BlurBottomSheet(
             skipEnterAnimation = skipEnterAnimation,
             resizeForIme = resizeForIme,
             extendedTopBarBlur = extendedTopBarBlur,
+            snapTopBarMaterialOnScroll = snapTopBarMaterialOnScroll,
             content = content,
         )
     }
@@ -183,6 +185,7 @@ private fun BlurBottomSheetContent(
     skipEnterAnimation: Boolean = false,
     resizeForIme: Boolean = true,
     extendedTopBarBlur: Boolean = false,
+    snapTopBarMaterialOnScroll: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val sheetAppDark = rememberAppSettingDark()
@@ -374,13 +377,18 @@ private fun BlurBottomSheetContent(
                         val backdropAlpha = remember { Animatable(0f) }
                         LaunchedEffect(showButtonShadow) {
                             val target = if (showButtonShadow) 1f else 0f
-                            val spec = if (showButtonShadow) {
-                                folmeSpring(damping = 1.0f, response = 0.6f)
+                            if (snapTopBarMaterialOnScroll) {
+                                shadowAlpha.snapTo(target)
+                                backdropAlpha.snapTo(target)
                             } else {
-                                folmeSpring<Float>(damping = 1.0f, response = 0.4f)
+                                val spec = if (showButtonShadow) {
+                                    folmeSpring(damping = 1.0f, response = 0.6f)
+                                } else {
+                                    folmeSpring<Float>(damping = 1.0f, response = 0.4f)
+                                }
+                                launch { shadowAlpha.animateTo(target, spec) }
+                                launch { backdropAlpha.animateTo(target, spec) }
                             }
-                            launch { shadowAlpha.animateTo(target, spec) }
-                            launch { backdropAlpha.animateTo(target, spec) }
                         }
 
                         CompositionLocalProvider(
@@ -392,7 +400,9 @@ private fun BlurBottomSheetContent(
                             val sheetBackdropColor = if (isDark) Color(0xFF1E1E1E) else Color(0xFFF4F4F4)
                             val sheetContentBackdrop = rememberLayerBackdrop {
                                 drawRect(sheetBackdropColor)
-                                drawContent()
+                                if (!snapTopBarMaterialOnScroll || extendedTopBarBlur || backdropAlpha.value > 0f) {
+                                    drawContent()
+                                }
                             }
 
                             LaunchedEffect(sheetContentBackdrop) {
