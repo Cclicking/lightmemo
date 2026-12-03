@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.click.lightmemo.FoodApp
+import com.click.lightmemo.data.BackupDocuments
 import com.click.lightmemo.notification.MealReminderScheduler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -30,16 +31,7 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun export(uri: Uri) = perform {
-        val logs = JSONObject(foodLogRepository.exportJson())
-        val settings = settingsRepository.exportBackupJson()
-        val text = JSONObject().apply {
-            put("format", "food-calorie-backup")
-            put("version", 1)
-            put("exportedAtMillis", System.currentTimeMillis())
-            put("logs", logs.getJSONArray("logs"))
-            put("foodPresets", settings.getJSONArray("foodPresets"))
-            put("settings", settings.getJSONObject("settings"))
-        }.toString(2)
+        val text = BackupDocuments(foodLogRepository, settingsRepository).create(includeApiConfiguration = true).toString(2)
         getApplication<Application>().contentResolver.openOutputStream(uri, "wt")?.bufferedWriter(Charsets.UTF_8)?.use {
             it.write(text)
         } ?: error("无法写入所选文件")

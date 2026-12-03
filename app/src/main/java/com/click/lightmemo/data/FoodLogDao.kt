@@ -1,11 +1,12 @@
 package com.click.lightmemo.data
 
 import androidx.room.Dao
-import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
+import com.click.lightmemo.domain.FoodLog
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -33,4 +34,12 @@ interface FoodLogDao {
 
     @Update
     suspend fun update(entity: FoodLogEntity): Int
+
+    @Transaction
+    suspend fun mergeBackupLogs(logs: List<FoodLog>): Int {
+        val fingerprints = getAll().map { it.toDomain().copy(id = 0L, imageUri = null) }.toMutableSet()
+        val additions = logs.filter(fingerprints::add).map { it.toEntity() }
+        if (additions.isNotEmpty()) insertAll(additions)
+        return additions.size
+    }
 }

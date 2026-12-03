@@ -1,7 +1,5 @@
 package com.click.lightmemo.ui.screens
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,7 +12,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
@@ -48,8 +45,6 @@ import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import java.time.LocalDate
 
 @Composable
 fun DataManagementScreen(
@@ -75,17 +70,6 @@ fun DataManagementScreen(
             (context.applicationContext as FoodApp).nutritionDatabase.offlineStatus()
         }.getOrNull()
     }
-
-    val exportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json"),
-    ) { uri -> uri?.let(backupViewModel::export) }
-    val exportFoodDataLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json"),
-    ) { uri -> uri?.let(backupViewModel::exportFoodData) }
-    val importLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument(),
-    ) { uri -> uri?.let(backupViewModel::import) }
-
 
     LaunchedEffect(backupMessage) {
         backupMessage?.let { message ->
@@ -278,51 +262,6 @@ fun DataManagementScreen(
                     },
                 )
             }
-        }
-
-        item {
-            Spacer(Modifier.height(4.dp))
-            SmallTitle(
-                text = "数据备份",
-                modifier = Modifier.offset(x = (-16).dp),
-            )
-            Card(
-                cornerRadius = 20.dp,
-                modifier = Modifier.fillMaxWidth(),
-                insideMargin = PaddingValues(0.dp),
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    ArrowPreference(
-                        title = "导出全部数据",
-                        summary = "记录、预设、个人信息、目标、模型/数据库配置和主题色",
-                        enabled = !backupBusy,
-                        onClick = { exportLauncher.launch("轻食记-完整备份-${LocalDate.now()}.json") },
-                    )
-                    ArrowPreference(
-                        title = "导入数据备份",
-                        summary = "恢复设置与预设食物，并合并饮食记录",
-                        enabled = !backupBusy,
-                        onClick = {
-                            importLauncher.launch(
-                                arrayOf("application/json", "text/plain", "application/octet-stream"),
-                            )
-                        },
-                    )
-                    ArrowPreference(
-                        title = "导出食物数据",
-                        summary = "仅导出饮食记录及营养数据，便于 AI 分析，不含配置和个人信息",
-                        enabled = !backupBusy,
-                        onClick = { exportFoodDataLauncher.launch("轻食记-食物数据-${LocalDate.now()}.json") },
-                    )
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "完整备份包含模型和数据库 API Key，请妥善保存；导出食物数据仅包含饮食记录。两种导出均不包含照片。",
-                style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
         }
 
         item {

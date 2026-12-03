@@ -29,6 +29,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
@@ -86,6 +87,54 @@ class FoodLogRepositoryTest {
         } catch (_: IllegalArgumentException) {
         }
         assertEquals(1, repo.readAll().size)
+    }
+
+    @Test
+    fun webDavRestoreValidatesBeforeMergingAndPreservesLocalApiConfiguration() = withRepository { logs ->
+        val file = folder.newFolder().resolve("webdav.preferences_pb").toOkioPath()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val store = PreferenceDataStoreFactory.create(
+            scope = scope,
+            storage = OkioStorage(FileSystem.SYSTEM, PreferencesSerializer) { file },
+        )
+        try {
+            val settings = SettingsRepository(store)
+            val documents = BackupDocuments(logs, settings)
+            logs.insert(log("备份记录"))
+            settings.updateTargets(DailyTargets(1950f, 120f, 60f, 220f))
+            settings.updateActiveApiKey("source-model-secret")
+            settings.updateFoodDataCentralApiKey("source-database-secret")
+            val backup = documents.create(includeApiConfiguration = false)
+            val serialized = backup.toString()
+            assertFalse(serialized.contains("source-model-secret"))
+            assertFalse(serialized.contains("source-database-secret"))
+            assertFalse(backup.getJSONObject("settings").has("apiPresets"))
+
+            logs.deleteById(logs.readAll().single().id)
+            logs.insert(log("本机记录"))
+            settings.updateTargets(DailyTargets(2150f, 130f, 65f, 230f))
+            settings.updateActiveApiKey("local-model-secret")
+            settings.updateFoodDataCentralApiKey("local-database-secret")
+            backup.getJSONObject("settings").remove("targetPlan")
+            assertThrows(Exception::class.java) { documents.prepareWebDavRestore(backup.toString()) }
+            assertEquals(listOf("本机记录"), logs.readAll().map { it.name })
+            assertEquals(2150f, settings.settings.first().dailyCalorieTarget)
+
+            val prepared = documents.prepareWebDavRestore(serialized)
+            val imported = coroutineScope {
+                List(2) { async(Dispatchers.Default) { logs.mergeBackupLogs(prepared.logs) } }.awaitAll()
+            }
+            assertEquals(1, imported.sum())
+            settings.applyBackupSettings(prepared.settings)
+
+            assertEquals(setOf("备份记录", "本机记录"), logs.readAll().map { it.name }.toSet())
+            val restored = settings.settings.first()
+            assertEquals(1950f, restored.dailyCalorieTarget)
+            assertEquals("local-model-secret", restored.apiKey)
+            assertEquals("local-database-secret", restored.foodDataCentralApiKey)
+        } finally {
+            scope.coroutineContext[Job]!!.cancelAndJoin()
+        }
     }
 
     @Test

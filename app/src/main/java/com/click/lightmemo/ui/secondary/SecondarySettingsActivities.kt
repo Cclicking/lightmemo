@@ -3,10 +3,12 @@ package com.click.lightmemo.ui.secondary
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -41,7 +44,11 @@ import com.click.lightmemo.ui.screens.ApiSettingsScreen
 import com.click.lightmemo.ui.screens.ApiConfigurationScreen
 import com.click.lightmemo.ui.screens.PromptSettingsScreen
 import com.click.lightmemo.ui.screens.AppearanceSettingsScreen
+import com.click.lightmemo.ui.screens.BackupAndRestoreScreen
 import com.click.lightmemo.ui.screens.DataManagementScreen
+import com.click.lightmemo.ui.screens.WebDavBackupScreen
+import com.click.lightmemo.ui.screens.WebDavConnectionScreen
+import com.click.lightmemo.ui.screens.WebDavRestoreScreen
 import com.click.lightmemo.ui.screens.PersonalFoodMemoryScreen
 import com.click.lightmemo.viewmodel.PersonalFoodMemoryViewModel
 import com.click.lightmemo.ui.screens.FoodDatabaseScreen
@@ -57,13 +64,16 @@ import com.click.lightmemo.ui.utils.OverScrollState
 import com.click.lightmemo.viewmodel.BackupViewModel
 import com.click.lightmemo.viewmodel.AppUpdateViewModel
 import com.click.lightmemo.viewmodel.SettingsViewModel
+import com.click.lightmemo.viewmodel.WebDavBackupViewModel
 import com.click.lightmemo.viewmodel.EditFoodViewModel
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.isRenderEffectSupported
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.basic.Close
 import top.yukonga.miuix.kmp.icon.basic.Search
+import top.yukonga.miuix.kmp.icon.os4.Link
 import top.yukonga.miuix.kmp.icon.os4.Pin
+import top.yukonga.miuix.kmp.icon.os4.Refresh
 import top.yukonga.miuix.kmp.icon.os4.Unpin
 
 /**
@@ -255,6 +265,116 @@ class DataManagementActivity : SecondarySettingsActivity() {
             scrollBehavior = scrollBehavior,
             listState = rememberLazyListState(),
         )
+    }
+}
+
+class BackupAndRestoreActivity : SecondarySettingsActivity() {
+    override val pageTitle: String get() = getString(R.string.backup_and_restore)
+
+    @Composable
+    override fun PageContent(
+        settingsVm: SettingsViewModel,
+        backupVm: BackupViewModel,
+        contentPadding: PaddingValues,
+        scrollBehavior: SharedScrollBehavior,
+    ) {
+        BackupAndRestoreScreen(backupVm, contentPadding, scrollBehavior)
+    }
+}
+
+class WebDavBackupActivity : SecondarySettingsActivity() {
+    override val pageTitle: String get() = getString(R.string.webdav_title)
+    private val webDavBackup: WebDavBackupViewModel by viewModels()
+    private val connectionPage = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (it.resultCode == RESULT_OK) webDavBackup.reload()
+    }
+
+    @Composable
+    override fun PageContent(
+        settingsVm: SettingsViewModel,
+        backupVm: BackupViewModel,
+        contentPadding: PaddingValues,
+        scrollBehavior: SharedScrollBehavior,
+    ) {
+        WebDavBackupScreen(
+            backup = webDavBackup,
+            contentPadding = contentPadding,
+            scrollBehavior = scrollBehavior,
+            onRestore = { startActivity(Intent(this, WebDavRestoreActivity::class.java)) },
+            onSettings = { connectionPage.launch(Intent(this, WebDavConnectionActivity::class.java)) },
+        )
+    }
+}
+
+class WebDavConnectionActivity : SecondarySettingsActivity() {
+    override val pageTitle: String get() = getString(R.string.webdav_settings)
+    override val hasPageEndAction = true
+    private val webDavBackup: WebDavBackupViewModel by viewModels()
+
+    @Composable
+    override fun PageEndAction(backdrop: Backdrop, backdropAlpha: Float, shadowAlpha: Float) {
+        val state by webDavBackup.state.collectAsState()
+        val focus = LocalFocusManager.current
+        LiquidTopBarButton(
+            onClick = {
+                if (state.ready && !state.busy) {
+                    focus.clearFocus()
+                    webDavBackup.test { message -> Toast.makeText(this, message, Toast.LENGTH_SHORT).show() }
+                }
+            },
+            backdrop = backdrop,
+            icon = MiuixIcons.Os4.Link,
+            contentDescription = stringResource(R.string.webdav_test),
+            backdropAlpha = backdropAlpha,
+            shadowAlpha = shadowAlpha,
+        )
+    }
+
+    @Composable
+    override fun PageContent(
+        settingsVm: SettingsViewModel,
+        backupVm: BackupViewModel,
+        contentPadding: PaddingValues,
+        scrollBehavior: SharedScrollBehavior,
+    ) {
+        WebDavConnectionScreen(webDavBackup, contentPadding, scrollBehavior) {
+            setResult(RESULT_OK)
+            finish()
+        }
+    }
+}
+
+class WebDavRestoreActivity : SecondarySettingsActivity() {
+    override val pageTitle: String get() = getString(R.string.webdav_restore_from_backup)
+    override val hasPageEndAction = true
+    private val webDavBackup: WebDavBackupViewModel by viewModels()
+
+    override fun onPageBack() {
+        if (webDavBackup.state.value.preview != null) webDavBackup.cancelPreview() else super.onPageBack()
+    }
+
+    @Composable
+    override fun PageEndAction(backdrop: Backdrop, backdropAlpha: Float, shadowAlpha: Float) {
+        val state by webDavBackup.state.collectAsState()
+        if (state.preview != null) return
+        LiquidTopBarButton(
+            onClick = webDavBackup::loadHistory,
+            backdrop = backdrop,
+            icon = MiuixIcons.Os4.Refresh,
+            contentDescription = stringResource(R.string.webdav_refresh),
+            backdropAlpha = backdropAlpha,
+            shadowAlpha = shadowAlpha,
+        )
+    }
+
+    @Composable
+    override fun PageContent(
+        settingsVm: SettingsViewModel,
+        backupVm: BackupViewModel,
+        contentPadding: PaddingValues,
+        scrollBehavior: SharedScrollBehavior,
+    ) {
+        WebDavRestoreScreen(webDavBackup, contentPadding, scrollBehavior)
     }
 }
 

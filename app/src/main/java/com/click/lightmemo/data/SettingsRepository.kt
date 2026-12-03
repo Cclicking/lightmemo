@@ -2,11 +2,13 @@ package com.click.lightmemo.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import java.util.UUID
@@ -319,62 +321,86 @@ class SettingsRepository(
     /**
      * Exports the user-owned settings and food presets as structured JSON.
      *
-     * The API keys are intentionally included: this is a complete user backup rather than a
-     * shareable diagnostics file. The UI must warn the user before saving or sharing it.
+     * Complete local backups include API configuration. WebDAV backups omit it because model
+     * URLs can also contain credentials.
      */
-    suspend fun exportBackupJson(): JSONObject {
+    suspend fun exportBackupJson(includeApiConfiguration: Boolean = true): JSONObject {
         val current = settings.first()
         val presets = foodPresets.first()
         return JSONObject().apply {
-            put("settings", JSONObject().apply {
-                put("apiPresets", JSONArray(settingsJson.encodeToString(current.apiPresets)))
-                put("activePresetId", current.activePresetId)
-                put("statsCardLayout", JSONObject(settingsJson.encodeToString(current.statsCardLayout)))
-                put("systemBackground", current.systemBackground)
-                put("promptOverrides", JSONObject(settingsJson.encodeToString(current.promptOverrides)))
-                put("foodDataCentralApiKey", current.foodDataCentralApiKey)
-                put("nutritionDatabases", JSONObject(settingsJson.encodeToString(current.nutritionDatabases)))
-                put("dailyCalorieTarget", current.dailyCalorieTarget.toDouble())
-                put("proteinTargetG", current.proteinTargetG.toDouble())
-                put("fatTargetG", current.fatTargetG.toDouble())
-                put("carbsTargetG", current.carbsTargetG.toDouble())
-                put("fitnessGoal", current.fitnessGoal.name)
-                put("targetHistory", JSONArray(settingsJson.encodeToString(current.targetHistory)))
-                put("targetPlan", JSONObject(settingsJson.encodeToString(current.targetPlan)))
-                put("heightCm", current.heightCm.toDouble())
-                put("weightKg", current.weightKg.toDouble())
-                put("ageYears", current.ageYears)
-                put("gender", current.gender.name)
-                put("activityLevel", current.activityLevel.name)
-                put("proteinRingColor", current.proteinRingColor)
-                put("carbsRingColor", current.carbsRingColor)
-                put("fatRingColor", current.fatRingColor)
-                put("calorieProgressColor", current.calorieProgressColor)
-                put("overTargetColor", current.overTargetColor)
-                put("breakfastColor", current.breakfastColor)
-                put("lunchColor", current.lunchColor)
-                put("dinnerColor", current.dinnerColor)
-                put("snackColor", current.snackColor)
-                put("colorTheme", current.colorTheme.name)
-                put("colorSeed", current.colorSeed)
-                put("colorHarmony", current.colorHarmony.toDouble())
-                put("showMealCalories", current.showMealCalories)
-                put("glassEffectsEnabled", current.glassEffectsEnabled)
-                put("topGradientBlurEnabled", current.topGradientBlurEnabled)
-                put("topGradientBlurRangeDp", current.topGradientBlurRangeDp)
-                put("savePhotosToGallery", current.savePhotosToGallery)
-                put("gallerySaveLocation", current.gallerySaveLocation.name)
-                put("mealRemindersEnabled", current.mealRemindersEnabled)
-                put("breakfastReminderMinute", current.breakfastReminderMinute)
-                put("lunchReminderMinute", current.lunchReminderMinute)
-                put("dinnerReminderMinute", current.dinnerReminderMinute)
-            })
+            put("settings", encodeBackupSettings(current, includeApiConfiguration))
             put("foodPresets", JSONArray(settingsJson.encodeToString(presets)))
         }
     }
 
+    private fun encodeBackupSettings(current: AppSettings, includeApiConfiguration: Boolean): JSONObject =
+        JSONObject().apply {
+            if (includeApiConfiguration) {
+                put("apiPresets", JSONArray(settingsJson.encodeToString(current.apiPresets)))
+                put("activePresetId", current.activePresetId)
+                put("foodDataCentralApiKey", current.foodDataCentralApiKey)
+            }
+            put("statsCardLayout", JSONObject(settingsJson.encodeToString(current.statsCardLayout)))
+            put("systemBackground", current.systemBackground)
+            put("promptOverrides", JSONObject(settingsJson.encodeToString(current.promptOverrides)))
+            put("nutritionDatabases", JSONObject(settingsJson.encodeToString(current.nutritionDatabases)))
+            put("dailyCalorieTarget", current.dailyCalorieTarget.toDouble())
+            put("proteinTargetG", current.proteinTargetG.toDouble())
+            put("fatTargetG", current.fatTargetG.toDouble())
+            put("carbsTargetG", current.carbsTargetG.toDouble())
+            put("fitnessGoal", current.fitnessGoal.name)
+            put("targetHistory", JSONArray(settingsJson.encodeToString(current.targetHistory)))
+            put("targetPlan", JSONObject(settingsJson.encodeToString(current.targetPlan)))
+            put("heightCm", current.heightCm.toDouble())
+            put("weightKg", current.weightKg.toDouble())
+            put("ageYears", current.ageYears)
+            put("gender", current.gender.name)
+            put("activityLevel", current.activityLevel.name)
+            put("proteinRingColor", current.proteinRingColor)
+            put("carbsRingColor", current.carbsRingColor)
+            put("fatRingColor", current.fatRingColor)
+            put("calorieProgressColor", current.calorieProgressColor)
+            put("overTargetColor", current.overTargetColor)
+            put("breakfastColor", current.breakfastColor)
+            put("lunchColor", current.lunchColor)
+            put("dinnerColor", current.dinnerColor)
+            put("snackColor", current.snackColor)
+            put("colorTheme", current.colorTheme.name)
+            put("colorSeed", current.colorSeed)
+            put("colorHarmony", current.colorHarmony.toDouble())
+            put("showMealCalories", current.showMealCalories)
+            put("glassEffectsEnabled", current.glassEffectsEnabled)
+            put("topGradientBlurEnabled", current.topGradientBlurEnabled)
+            put("topGradientBlurRangeDp", current.topGradientBlurRangeDp)
+            put("savePhotosToGallery", current.savePhotosToGallery)
+            put("gallerySaveLocation", current.gallerySaveLocation.name)
+            put("mealRemindersEnabled", current.mealRemindersEnabled)
+            put("breakfastReminderMinute", current.breakfastReminderMinute)
+            put("lunchReminderMinute", current.lunchReminderMinute)
+            put("dinnerReminderMinute", current.dinnerReminderMinute)
+        }
+
     /** Restores the settings portion of a complete app backup. */
     suspend fun importBackupJson(settingsJsonObject: JSONObject, foodPresetsJson: JSONArray) {
+        applyBackupSettings(prepareBackupSettings(settingsJsonObject, foodPresetsJson))
+    }
+
+    internal fun prepareBackupSettings(
+        settingsJsonObject: JSONObject,
+        foodPresetsJson: JSONArray,
+        includeApiConfiguration: Boolean = true,
+    ): Preferences {
+        val defaults = AppSettings()
+        if (!includeApiConfiguration) {
+            val schema = encodeBackupSettings(defaults, includeApiConfiguration = false)
+            schema.keys().forEach { name ->
+                val value = settingsJsonObject.get(name)
+                val expected = schema.get(name)
+                require(if (expected is Number) value is Number else expected.javaClass.isInstance(value)) {
+                    "WebDAV backup setting has an invalid type: $name"
+                }
+            }
+        }
         val importedPlan = settingsJsonObject.optJSONObject("targetPlan")?.let {
             settingsJson.decodeFromString<TargetPlanSchedule>(it.toString()).also { plan ->
                 plan.days.forEach { (epoch, saved) ->
@@ -383,21 +409,6 @@ class SettingsRepository(
                 }
             }
         } ?: TargetPlanSchedule()
-        val importedPresets = runCatching {
-            settingsJson.decodeFromString<List<ApiPreset>>(
-                settingsJsonObject.getJSONArray("apiPresets").toString(),
-            )
-        }.getOrElse { error -> throw IllegalArgumentException("模型配置无效", error) }
-        require(importedPresets.isNotEmpty()) { "至少需要一个模型配置" }
-        importedPresets.forEach { preset ->
-            require(preset.name.isNotBlank() && preset.baseUrl.isNotBlank() && preset.model.isNotBlank()) {
-                "模型配置不完整"
-            }
-        }
-        val activePresetId = settingsJsonObject.optString("activePresetId")
-            .takeIf { id -> importedPresets.any { it.id == id } }
-            ?: importedPresets.first().id
-
         val importedFoodPresets = runCatching {
             settingsJson.decodeFromString<List<PresetFood>>(foodPresetsJson.toString())
         }.getOrElse { error -> throw IllegalArgumentException("预设食物无效", error) }
@@ -413,7 +424,6 @@ class SettingsRepository(
             .toFloat()
             .also { require(it.isFinite()) { "$name 不是有效数字" } }
 
-        val defaults = AppSettings()
         val gender = settingsJsonObject.optString("gender")
             .let { value -> Gender.entries.firstOrNull { it.name == value } }
             ?: defaults.gender
@@ -427,16 +437,31 @@ class SettingsRepository(
             .let { value -> GallerySaveLocation.entries.firstOrNull { it.name == value } }
             ?: defaults.gallerySaveLocation
 
-        store.edit { prefs ->
-            val active = importedPresets.first { it.id == activePresetId }
+        return mutablePreferencesOf().also { prefs ->
+            if (includeApiConfiguration) {
+                val importedPresets = runCatching {
+                    settingsJson.decodeFromString<List<ApiPreset>>(
+                        settingsJsonObject.getJSONArray("apiPresets").toString(),
+                    )
+                }.getOrElse { error -> throw IllegalArgumentException("模型配置无效", error) }
+                require(importedPresets.isNotEmpty()) { "至少需要一个模型配置" }
+                importedPresets.forEach { preset ->
+                    require(preset.name.isNotBlank() && preset.baseUrl.isNotBlank() && preset.model.isNotBlank()) {
+                        "模型配置不完整"
+                    }
+                }
+                val active = importedPresets.firstOrNull { it.id == settingsJsonObject.optString("activePresetId") }
+                    ?: importedPresets.first()
+                prefs[Keys.PRESETS] = settingsJson.encodeToString(importedPresets)
+                prefs[Keys.ACTIVE_PRESET] = active.id
+                prefs[Keys.BASE_URL] = active.baseUrl
+                prefs[Keys.API_KEY] = active.apiKey
+                prefs[Keys.MODEL] = active.model
+                prefs[Keys.FDC_API_KEY] = settingsJsonObject.optString("foodDataCentralApiKey")
+            }
             prefs[foodPresetsKey] = settingsJson.encodeToString(importedFoodPresets)
-            prefs[Keys.PRESETS] = settingsJson.encodeToString(importedPresets)
-            prefs[Keys.ACTIVE_PRESET] = activePresetId
             prefs[Keys.STATS_CARD_LAYOUT] = settingsJson.encodeToString(decodeStatsCardLayout(
                 settingsJsonObject.optJSONObject("statsCardLayout")?.toString()))
-            prefs[Keys.BASE_URL] = active.baseUrl
-            prefs[Keys.API_KEY] = active.apiKey
-            prefs[Keys.MODEL] = active.model
             prefs[Keys.SYSTEM_BG] = settingsJsonObject.optString("systemBackground")
             prefs[Keys.PROMPT_OVERRIDES] = settingsJson.encodeToString(
                 runCatching {
@@ -445,7 +470,6 @@ class SettingsRepository(
                     )
                 }.getOrDefault(emptyMap()),
             )
-            prefs[Keys.FDC_API_KEY] = settingsJsonObject.optString("foodDataCentralApiKey")
             prefs[Keys.NUTRITION_DATABASES] = settingsJson.encodeToString(decodeNutritionDatabases(
                 settingsJsonObject.optJSONObject("nutritionDatabases")?.toString()))
             prefs[Keys.TARGET] = floatValue("dailyCalorieTarget", defaults.dailyCalorieTarget)
@@ -506,6 +530,10 @@ class SettingsRepository(
                 .optInt("dinnerReminderMinute", defaults.dinnerReminderMinute)
                 .coerceIn(0, 1439)
         }
+    }
+
+    internal suspend fun applyBackupSettings(prepared: Preferences) {
+        store.edit { prefs -> prefs += prepared }
     }
 
     private object Keys {

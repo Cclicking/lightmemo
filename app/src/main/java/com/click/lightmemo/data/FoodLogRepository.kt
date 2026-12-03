@@ -130,19 +130,19 @@ class FoodLogRepository(
     }
 
     suspend fun importJson(raw: String): Int = withContext(Dispatchers.IO) {
-        ensureMigrated()
         val root = JSONObject(raw)
         require(root.getString("format") == "food-calorie-logs" && root.getInt("version") == 1) {
             "不支持的备份格式或版本"
         }
-        val incoming = parseFoodLogs(root.getJSONArray("logs").toString()).map { it.copy(imageUri = null) }
-        incoming.forEach { it.validate() }
-        val existing = dao.getAll().map { it.toDomain() }
-        val fingerprints = existing.map { it.copy(id = 0, imageUri = null) }.toMutableSet()
-        val additions = incoming.filter { fingerprints.add(it.copy(id = 0, imageUri = null)) }
-            .map { it.copy(id = 0L).toEntity() }
-        if (additions.isNotEmpty()) dao.insertAll(additions)
-        return@withContext additions.size
+        mergeBackupLogs(parseBackupLogs(root.getJSONArray("logs")))
+    }
+
+    internal fun parseBackupLogs(logs: JSONArray): List<FoodLog> =
+        parseFoodLogs(logs.toString()).map { it.copy(id = 0L, imageUri = null).also(FoodLog::validate) }
+
+    internal suspend fun mergeBackupLogs(logs: List<FoodLog>): Int {
+        ensureMigrated()
+        return dao.mergeBackupLogs(logs)
     }
 
     suspend fun readAll(): List<FoodLog> = withContext(Dispatchers.IO) {

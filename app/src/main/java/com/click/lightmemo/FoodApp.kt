@@ -9,8 +9,12 @@ import com.click.lightmemo.data.FoodDatabase
 import com.click.lightmemo.data.PersonalFoodMemoryRepository
 import com.click.lightmemo.data.RecommendationRepository
 import com.click.lightmemo.data.DiagnosticsRepository
+import com.click.lightmemo.data.BackupDocuments
+import com.click.lightmemo.data.WebDavBackupRepository
+import com.click.lightmemo.data.WebDavConfigStore
 import com.click.lightmemo.network.FoodRecognitionClient
 import com.click.lightmemo.network.FoodDataCentralClient
+import com.click.lightmemo.network.WebDavBackupClient
 import com.click.lightmemo.notification.MealReminderScheduler
 import com.click.lightmemo.recognition.RecognitionTaskStore
 import kotlinx.coroutines.CoroutineScope
@@ -45,6 +49,11 @@ class FoodApp : Application() {
     val personalFoodMemoryRepository by lazy { PersonalFoodMemoryRepository(FoodDatabase.get(this)) }
     val recommendationRepository by lazy { RecommendationRepository(FoodDatabase.get(this)) }
     val diagnosticsRepository by lazy { DiagnosticsRepository(FoodDatabase.get(this)) }
+    internal val webDavConfigStore by lazy { WebDavConfigStore(this) }
+    internal val webDavClient by lazy { WebDavBackupClient() }
+    internal val webDavBackups by lazy {
+        WebDavBackupRepository(webDavConfigStore, BackupDocuments(foodLogRepository, settingsRepository), webDavClient)
+    }
     val recognitionLogRepository by lazy { com.click.lightmemo.data.RecognitionLogRepository(
         java.io.File(noBackupFilesDir, "diagnostics/recognition-log.json"), appScope) }
 

@@ -23,7 +23,7 @@ fun localProp(key: String): String? =
     localProperties.getProperty(key)?.takeIf { it.isNotBlank() }
         ?: System.getenv(key)?.takeIf { it.isNotBlank() }
 
-val appVersionName = "1.6.0"
+val appVersionName = "1.6.1"
 
 android {
     namespace = "com.click.lightmemo"
@@ -33,7 +33,7 @@ android {
         applicationId = "com.click.lightmemo"
         minSdk = 31
         targetSdk = 37
-        versionCode = 38
+        versionCode = 39
         versionName = appVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
@@ -109,7 +109,6 @@ dependencies {
     implementation("top.yukonga.miuix.kmp:miuix-icons-android:$miuix")
     implementation("top.yukonga.miuix.kmp:miuix-blur-android:$miuix")
     implementation("top.yukonga.miuix.kmp:miuix-glass-android:$miuix")
-    implementation("top.yukonga.miuix.kmp:miuix-nav-android:$miuix")
 
     val composeBom = platform("androidx.compose:compose-bom:2025.10.00")
     implementation(composeBom)
@@ -123,7 +122,6 @@ dependencies {
     implementation("androidx.compose.runtime:runtime")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")
-    implementation("androidx.navigation:navigation-compose:2.9.5")
     // Miuix OverlayBottomSheet uses NavigationEventHandler for back handling.
     implementation("androidx.navigationevent:navigationevent-compose-android:1.0.0")
 
@@ -133,7 +131,6 @@ dependencies {
 
     implementation("androidx.datastore:datastore-preferences:1.1.7")
     implementation("androidx.room:room-runtime:2.8.5")
-    implementation("androidx.room:room-ktx:2.8.5")
     ksp("androidx.room:room-compiler:2.8.5")
     implementation("io.coil-kt.coil3:coil-compose:3.3.0")
 

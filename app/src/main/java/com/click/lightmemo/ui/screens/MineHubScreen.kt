@@ -18,12 +18,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.click.lightmemo.ui.basic.SharedScrollBehavior as ScrollBehavior
+import com.click.lightmemo.R
 import com.click.lightmemo.ui.secondary.AboutActivity
 import com.click.lightmemo.ui.secondary.ApiSettingsActivity
 import com.click.lightmemo.ui.secondary.AppearanceSettingsActivity
+import com.click.lightmemo.ui.secondary.BackupAndRestoreActivity
 import com.click.lightmemo.ui.secondary.CalorieTargetActivity
 import com.click.lightmemo.ui.secondary.DataManagementActivity
 import com.click.lightmemo.ui.secondary.FoodDatabaseActivity
@@ -138,6 +141,10 @@ fun MineHubScreen(
                     ArrowPreference(
                         title = "数据库浏览",
                         onClick = { open(FoodDatabaseActivity::class.java) },
+                    )
+                    ArrowPreference(
+                        title = stringResource(R.string.backup_and_restore),
+                        onClick = { open(BackupAndRestoreActivity::class.java) },
                     )
                 }
             }
