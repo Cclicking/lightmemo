@@ -23,6 +23,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import com.click.lightmemo.FoodApp
+import com.click.lightmemo.data.PlannedTargetDay
 import com.click.lightmemo.data.TargetPlanSchedule
 import com.click.lightmemo.network.FoodChatMessage
 import com.click.lightmemo.network.FoodChatQuestion
@@ -242,6 +243,54 @@ class TargetPlanActivityTest {
         }
     }
 
+    @Test fun existingPlanDayFillsAnEditableDraftAndOnlySavesTheSelectedDate() = runBlocking {
+        val app = instrumentation.targetContext.applicationContext as FoodApp
+        val repository = app.settingsRepository
+        val backup = repository.exportBackupJson()
+        val today = LocalDate.now()
+        val sourceDate = today.minusDays(1)
+        val source = PlannedTargetDay(sourceDate.toString(), "常规训练日", 2185f, 135.5f, 67f, 260f)
+        val original = PlannedTargetDay(today.toString(), "原休息日", 1800f, 110f, 60f, 205f)
+        val clean = JSONObject(backup.getJSONObject("settings").toString()).apply { remove("targetPlan") }
+        repository.importBackupJson(clean, backup.getJSONArray("foodPresets"))
+        repository.saveTargetPlanDay(source)
+        repository.saveTargetPlanDay(original)
+        val activity = instrumentation.startActivitySync(Intent(app, CalorieTargetActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        try {
+            click("进阶目标")
+            click("编辑当天")
+            click("复用已有目标")
+            click("一般目标")
+            waitForRadioSelection("一般目标", selected = true)
+            click("确定")
+            waitFor("原标签") { editable()?.takeIf { it.text?.toString() == original.label } }
+
+            click("复用已有目标")
+            click(source.label)
+            waitForRadioSelection(source.label, selected = true)
+            waitForRadioSelection("一般目标", selected = false)
+            click("确定")
+            waitFor("复用后的标签") { editable()?.takeIf { it.text?.toString() == source.label } }
+            assertEquals(original, repository.settings.first().targetPlan.days.getValue(today.toEpochDay()).day)
+            enterText("临时训练日")
+            click("复用已有目标")
+            click(source.label)
+            click("取消")
+            waitFor("修改后的标签") { editable()?.takeIf { it.text?.toString() == "临时训练日" } }
+            click("保存当天")
+            waitForText("沿用一般目标 · 临时训练日 · 手动")
+
+            val saved = repository.settings.first().targetPlan.days
+            assertEquals(source.copy(date = today.toString(), label = "临时训练日"), saved.getValue(today.toEpochDay()).day)
+            assertTrue(saved.getValue(today.toEpochDay()).manuallyEdited)
+            assertEquals(source, saved.getValue(sourceDate.toEpochDay()).day)
+        } finally {
+            instrumentation.runOnMainSync { activity.finish() }
+            repository.importBackupJson(backup.getJSONObject("settings"), backup.getJSONArray("foodPresets"))
+        }
+    }
+
     @Test fun planChatRetainsInputAcrossNativeDetailPages(): Unit = runBlocking {
         val app = instrumentation.targetContext.applicationContext as FoodApp
         val repository = app.settingsRepository
@@ -309,6 +358,14 @@ class TargetPlanActivityTest {
 
     private fun waitForText(text: String) = waitFor(text) {
         nodes(automation.rootInActiveWindow).firstOrNull { it.matches(text) }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun waitForRadioSelection(label: String, selected: Boolean) = waitFor("$label 的单选状态为 $selected") {
+        nodes(automation.rootInActiveWindow)
+            .firstOrNull { it.matches(label) }
+            ?.let { generateSequence(it) { node -> node.parent }.firstOrNull { node -> node.isCheckable } }
+            ?.takeIf { it.isChecked == selected }
     }
 
     private fun AccessibilityNodeInfo.matches(label: String): Boolean =

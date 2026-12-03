@@ -7,6 +7,7 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -16,11 +17,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -31,20 +37,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.click.lightmemo.R
 import com.click.lightmemo.data.AppSettings
 import com.click.lightmemo.data.DailyTargets
 import com.click.lightmemo.data.ExternalPlanOpening
 import com.click.lightmemo.data.PlanIntakeDays
 import com.click.lightmemo.data.PlannedTargetDay
-import com.click.lightmemo.data.SavedTargetDay
 import com.click.lightmemo.data.TargetPlanRange
+import com.click.lightmemo.data.TargetPlanSchedule
+import com.click.lightmemo.ui.basic.ContentPressIndication
 import com.click.lightmemo.ui.basic.SharedScrollBehavior
 import com.click.lightmemo.ui.basic.fadeOnPress
 import com.click.lightmemo.ui.components.AiConfigurationBanner
@@ -52,7 +64,9 @@ import com.click.lightmemo.ui.components.AnimatedOverlayDialog
 import com.click.lightmemo.viewmodel.TargetPlanViewModel
 import java.time.LocalDate
 import java.time.YearMonth
+import kotlin.math.abs
 import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -67,6 +81,7 @@ import top.yukonga.miuix.kmp.icon.os4.File
 import top.yukonga.miuix.kmp.icon.os4.Save
 import top.yukonga.miuix.kmp.icon.os4.Share
 import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -286,36 +301,59 @@ internal fun PlanExportActions(text: String, busy: Boolean, viewModel: TargetPla
     }
 }
 
+private enum class TargetDayDialog { Reuse, Remove }
+private const val GeneralTargetsOption = "general"
+
 @Composable
 internal fun EditTargetPlanDay(
     date: LocalDate,
     today: LocalDate,
-    saved: SavedTargetDay?,
-    initial: DailyTargets,
-    active: Boolean,
+    schedule: TargetPlanSchedule,
+    generalTargets: DailyTargets,
     busy: Boolean,
     onRemove: () -> Unit,
     onSave: (PlannedTargetDay) -> Unit,
 ) {
-    val targets = saved?.day?.targets ?: initial
+    val epochDay = date.toEpochDay()
+    val saved = schedule.days[epochDay]
+    val active = schedule.activationForDate(epochDay)?.value == true
+    val targets = saved?.day?.targets ?: generalTargets
+    val focusManager = LocalFocusManager.current
     var label by rememberSaveable(date) { mutableStateOf(saved?.day?.label ?: "手动安排") }
     var calories by rememberSaveable(date) { mutableStateOf(targets.calories) }
     var protein by rememberSaveable(date) { mutableStateOf(targets.proteinG) }
     var fat by rememberSaveable(date) { mutableStateOf(targets.fatG) }
     var carbs by rememberSaveable(date) { mutableStateOf(targets.carbsG) }
-    var confirmRemove by rememberSaveable(date) { mutableStateOf(false) }
+    var dialog by rememberSaveable(date) { mutableStateOf<TargetDayDialog?>(null) }
+    var reuseSelection by rememberSaveable(date) { mutableStateOf<String?>(null) }
     val draft = DailyTargets(calories, protein, fat, carbs)
+    val reuseOptions = remember(epochDay, schedule.days) {
+        schedule.days.entries.asSequence()
+            .filter { it.key != epochDay }
+            .sortedBy { abs(it.key - epochDay) }
+            .map { it.value.day }
+            .distinctBy { it.label to it.targets }
+            .toList()
+    }
+    fun updateTargets(targets: DailyTargets) {
+        calories = targets.calories
+        protein = targets.proteinG
+        fat = targets.fatG
+        carbs = targets.carbsG
+    }
     PlanCard {
         Text(date.shortDate(true), style = MiuixTheme.textStyles.subtitle)
-        DailyTargetFields(draft, enabled = !busy, allowDecimals = true) {
-            calories = it.calories
-            protein = it.proteinG
-            fat = it.fatG
-            carbs = it.carbsG
-        }
+        DailyTargetFields(draft, enabled = !busy, allowDecimals = true, onChange = ::updateTargets)
     }
     TextField(value = label, onValueChange = { label = it }, label = "标签",
         singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth())
+    val reuseTitle = stringResource(R.string.target_plan_reuse)
+    PlanTextButton(reuseTitle, {
+        focusManager.clearFocus()
+        reuseSelection = reuseOptions.firstOrNull { it.label == label && it.targets == draft }?.date
+            ?: GeneralTargetsOption.takeIf { draft == generalTargets }
+        dialog = TargetDayDialog.Reuse
+    }, enabled = !busy)
     if (date < today) PlanNote(if (active) "保存会更新该日统计" else "该日统计沿用一般目标")
     val errors = draft.errors()
     errors.forEach { PlanNote(it, error = true) }
@@ -324,19 +362,87 @@ internal fun EditTargetPlanDay(
         onSave(PlannedTargetDay(date.toString(), label.trim(), draft.calories, draft.proteinG, draft.fatG, draft.carbsG))
     }, enabled = !busy && label.isNotBlank() && errors.isEmpty(), primary = true)
     if (saved != null) {
-        PlanTextButton("移除当天安排", { confirmRemove = true }, enabled = !busy)
+        PlanTextButton("移除当天安排", { dialog = TargetDayDialog.Remove }, enabled = !busy)
         AnimatedOverlayDialog(
-            show = confirmRemove, title = "移除当天安排？",
+            show = dialog == TargetDayDialog.Remove, title = "移除当天安排？",
             summary = if (date < today && active) "该日统计将改用一般目标。" else null,
-            onDismissRequest = { if (!busy) confirmRemove = false },
+            onDismissRequest = { if (!busy) dialog = null },
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PlanButton("取消", { confirmRemove = false }, enabled = !busy, modifier = Modifier.weight(1f))
+                PlanButton("取消", { dialog = null }, enabled = !busy, modifier = Modifier.weight(1f))
                 PlanButton("移除", onRemove, enabled = !busy, primary = true, modifier = Modifier.weight(1f))
             }
         }
     }
+    AnimatedOverlayDialog(
+        show = dialog == TargetDayDialog.Reuse,
+        title = reuseTitle,
+        onDismissRequest = { dialog = null },
+    ) {
+        val useGeneral = reuseSelection == GeneralTargetsOption
+        val selectedDay = reuseOptions.firstOrNull { it.date == reuseSelection }
+        LazyColumn(
+            Modifier.fillMaxWidth()
+                .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.45f).dp)
+                .selectableGroup(),
+        ) {
+            item(key = GeneralTargetsOption) {
+                TargetReuseOption(
+                    title = stringResource(R.string.target_plan_reuse_general),
+                    summary = generalTargets.reuseSummary(),
+                    isSelected = useGeneral,
+                    onClick = { reuseSelection = GeneralTargetsOption },
+                )
+            }
+            items(reuseOptions, key = { it.date }) { day ->
+                TargetReuseOption(
+                    title = day.label,
+                    summary = "${LocalDate.parse(day.date).shortDate(true)}\n${day.targets.reuseSummary()}",
+                    isSelected = reuseSelection == day.date,
+                    onClick = { reuseSelection = day.date },
+                )
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(top = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            TextButton("取消", onClick = { dialog = null }, modifier = Modifier.weight(1f))
+            val selectedTargets = if (useGeneral) generalTargets else selectedDay?.targets
+            TextButton(
+                text = "确定",
+                onClick = {
+                    selectedTargets?.let(::updateTargets)
+                    selectedDay?.let { label = it.label }
+                    dialog = null
+                },
+                enabled = selectedTargets != null,
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+            )
+        }
+    }
 }
+
+@Composable
+private fun TargetReuseOption(title: String, summary: String, isSelected: Boolean, onClick: () -> Unit) {
+    CompositionLocalProvider(LocalIndication provides ContentPressIndication) {
+        RadioButtonPreference(
+            title = title,
+            summary = summary,
+            insideMargin = PaddingValues(vertical = 10.dp),
+            selected = isSelected,
+            modifier = Modifier.semantics { selected = isSelected },
+            onClick = onClick,
+        )
+    }
+}
+
+@Composable
+private fun DailyTargets.reuseSummary(): String = stringResource(
+    R.string.target_plan_reuse_summary,
+    calories.display(), proteinG.display(), fatG.display(), carbsG.display(),
+)
 
 @Composable
 internal fun PlanTextButton(title: String, onClick: () -> Unit, enabled: Boolean = true) {

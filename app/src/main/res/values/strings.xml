@@ -5,6 +5,9 @@
     <string name="nav_stats">统计</string>
     <string name="nav_mine">我的</string>
     <string name="nav_settings">设置</string>
+    <string name="target_plan_reuse">复用已有目标</string>
+    <string name="target_plan_reuse_general">一般目标</string>
+    <string name="target_plan_reuse_summary">%1$s kcal · 蛋白质 %2$s g\n脂肪 %3$s g · 碳水 %4$s g</string>
     <string name="teaching_repeat_record">点此再记一次</string>
     <string name="teaching_add_preset">点此加入预设</string>
     <string name="teaching_replace_recognized_food">点击菜品名或成分名可更换</string>

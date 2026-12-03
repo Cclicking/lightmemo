@@ -204,9 +204,8 @@ internal fun TargetPlanDetailsScreen(
                 }
                 PlanPage.EditDay -> EditTargetPlanDay(
                     date = LocalDate.ofEpochDay(selected), today = today,
-                    saved = settings.targetPlan.days[selected],
-                    initial = settings.generalTargetsForDate(selected),
-                    active = settings.targetPlan.activationForDate(selected)?.value == true,
+                    schedule = settings.targetPlan,
+                    generalTargets = settings.generalTargetsForDate(selected),
                     busy = busy,
                     onRemove = { viewModel.removeDay(selected, onDayEdited) },
                     onSave = { viewModel.saveDay(it, onDayEdited) },
