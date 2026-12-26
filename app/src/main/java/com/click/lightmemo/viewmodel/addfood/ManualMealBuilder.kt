@@ -90,7 +90,7 @@ internal fun RecognizedDish.withReference(
     components = components.map { component ->
         if (component.id == componentId) {
             val nextName = replacementName ?: component.name
-            val isChinaReference = reference.dataType.contains("中国")
+            val isChinaReference = reference.hasChineseName
             component.copy(
                 name = nextName,
                 databaseQuery = when {

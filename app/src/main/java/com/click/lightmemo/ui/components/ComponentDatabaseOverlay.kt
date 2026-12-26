@@ -2,6 +2,7 @@ package com.click.lightmemo.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,9 +22,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.click.lightmemo.domain.NutritionReference
+import com.click.lightmemo.ui.screens.formatInput
 import com.click.lightmemo.viewmodel.NewComponentId
 import com.click.lightmemo.viewmodel.DatabaseSearchState
 import top.yukonga.miuix.kmp.basic.Button
@@ -156,31 +157,40 @@ fun ComponentDatabaseOverlay(
                         insideMargin = PaddingValues(12.dp),
                         onClick = { onSelect(current.componentId, query, grams, reference) },
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(reference.description, style = MiuixTheme.textStyles.body1)
-                                Text(
-                                    "每 100g · ${reference.dataType}",
-                                    style = MiuixTheme.textStyles.footnote2,
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                "${reference.per100g.caloriesKcal.toInt()} kcal",
-                                style = MiuixTheme.textStyles.title4,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
+                        DatabaseResultContent(reference)
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun DatabaseResultContent(reference: NutritionReference) {
+    val source = when {
+        reference.isTfda -> "TFDA"
+        reference.dataType.startsWith("中国食物成分表") -> "中国食物成分表"
+        else -> reference.dataType.substringBefore(" (offline")
+    }
+    val nutrition = reference.per100g
+    val secondary = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(Modifier.weight(1f), itemVerticalAlignment = Alignment.CenterVertically) {
+                Text(reference.description, style = MiuixTheme.textStyles.body2)
+                Text(" - 每 100g - $source", style = MiuixTheme.textStyles.footnote2, color = secondary)
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "${nutrition.caloriesKcal.toInt()} kcal",
+                style = MiuixTheme.textStyles.title4,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("蛋白质 ${nutrition.proteinG.formatInput()}g", style = MiuixTheme.textStyles.footnote2, color = secondary)
+            Text("碳水 ${nutrition.carbsG.formatInput()}g", style = MiuixTheme.textStyles.footnote2, color = secondary)
+            Text("脂肪 ${nutrition.fatG.formatInput()}g", style = MiuixTheme.textStyles.footnote2, color = secondary)
         }
     }
 }

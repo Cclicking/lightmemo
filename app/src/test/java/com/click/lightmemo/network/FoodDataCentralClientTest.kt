@@ -306,7 +306,7 @@ class FoodDataCentralClientTest {
         assertEquals(147.0, result.nutrition.caloriesKcal, 0.0)
     }
 
-    private val assets get() = File(System.getProperty("food.assets"))
+    private val assets get() = File(requireNotNull(System.getProperty("food.assets")))
     private fun client(): FoodDataCentralClient = FoodDataCentralClient(
         openAsset = { File(assets, it).inputStream() },
         listAssets = { assets.list().orEmpty() },
@@ -407,7 +407,7 @@ class FoodDataCentralClientTest {
         )
         val result = database.lookup("rice white cooked", "")!!
         assertEquals("foundation", result.sourceId)
-        assertEquals("USDA Foundation (offline 2026-04)", result.dataType)
+        assertEquals("USDA Foundation (offline 2026-10)", result.dataType)
         val betterLegacy = fixtureClient(
             usdaRows = "legacy\tRice white cooked\t130\t3\t28\t0.3\n",
             foundationRows = "foundation\tRice brown raw\t360\t7\t76\t3\n",
@@ -433,7 +433,8 @@ class FoodDataCentralClientTest {
         val foundation = database.browseOffline(source = FoodDataCentralClient.DatabaseSource.USDA_FOUNDATION, limit = 10000)
         val survey = database.browseOffline(source = FoodDataCentralClient.DatabaseSource.USDA_FNDDS, limit = 10000)
         val legacy = database.browseOffline(source = FoodDataCentralClient.DatabaseSource.USDA_SR_LEGACY, limit = 10000)
-        assertEquals(367, foundation.size)
+        assertEquals(419, foundation.size)
+        assertEquals(261.088, foundation.single { it.sourceId == "2758994" }.per100g.caloriesKcal, 0.0)
         assertEquals(5431, survey.size)
         assertEquals(7793, legacy.size)
         assertTrue(foundation.all { it.dataType.contains("Foundation") })
@@ -444,6 +445,130 @@ class FoodDataCentralClientTest {
             .all { it.dataType.contains("FNDDS") })
         val status = database.offlineStatus()
         assertTrue(status.srLegacyAvailable && status.foundationAvailable && status.fnddsAvailable)
+    }
+
+    @Test fun tfdaUsesSimplifiedNamesForBothScriptsAndKeepsRecipeVariantsSeparate() = runBlocking {
+        val database = client()
+        val tfda = FoodDataCentralClient.DatabaseSource.TFDA
+        assertTrue(database.offlineStatus().tfdaAvailable)
+        val foods = database.browseOffline(source = tfda, limit = 3000)
+        assertEquals(2160, foods.size)
+        assertEquals(2160, foods.map { it.sourceId }.distinct().size)
+        assertTrue(foods.all { it.isTfda && it.hasChineseName })
+        val wonton = database.lookupOffline("溫州餛飩（去湯）")!!
+        assertEquals("R2201301", wonton.sourceId)
+        assertEquals("温州馄饨（去汤）", wonton.description)
+        assertEquals(wonton, database.lookupOffline("温州馄饨（去汤）"))
+        assertEquals(wonton, database.browseOffline("大餛飩", tfda).first())
+        assertTrue(database.searchCandidates("小籠包", "").first().isTfda)
+        assertEquals(database.browseOffline("锅贴", tfda), database.browseOffline("鍋貼", tfda))
+        assertTrue(database.browseOffline("云吞", tfda).size >= 3)
+        assertNull(database.lookupOffline("云吞"))
+        assertNull(database.lookupOffline("珍珠奶茶"))
+        assertNull(database.lookupOffline("鸡蛋面"))
+        assertEquals("鸡蛋面（干制）", database.browseOffline("雞蛋麵", tfda).first().description)
+        assertEquals("R2000701", database.lookupOffline("鸡蛋面（干制）")?.sourceId)
+        val teas = database.browseOffline("珍珠奶茶", tfda).filter { "珍珠奶茶" in it.description }
+        assertEquals(setOf(75.0, 84.0, 94.0), teas.map { it.per100g.caloriesKcal }.toSet())
+        val halfSugar = database.lookupOffline("珍珠奶茶（去冰，半糖）")!!
+        assertEquals("O0702101", halfSugar.sourceId)
+        assertEquals(com.click.lightmemo.domain.Nutrition(84.0, 0.2, 14.5, 2.7), halfSugar.per100g)
+        assertEquals(com.click.lightmemo.domain.NutritionMatchSource.CHINA,
+            com.click.lightmemo.domain.DiagnosticEvents.source(halfSugar))
+    }
+
+    @Test fun completeFoodNamesBeatShapeAndDriedIngredientMatches() = runBlocking {
+        val database = client()
+        for ((name, id) in listOf("洋芋片" to "Q4200201", "黑豆乾" to "R4700301", "黑豆干" to "R4700301")) {
+            assertEquals(name, id, database.lookupOffline(name)?.sourceId)
+            assertEquals(name, id, database.searchCandidates(name, "").first().sourceId)
+        }
+        assertEquals("021101", database.lookupOffline("土豆片")?.sourceId)
+        assertEquals("031102", database.lookupOffline("黑豆（干）")?.sourceId)
+    }
+
+    @Test fun explicitCookingMethodWinsInBothPrefixAndBracketNotation() = runBlocking {
+        val database = client()
+        for ((name, id) in listOf("炒鲭鱼" to "J0414801", "鯖魚(炒)" to "J0414801",
+                "鲭鱼（煎）" to "J0414809", "煎鲭鱼" to "J0414809", "鲭鱼（煮）" to "121416")) {
+            assertEquals(name, id, database.lookupOffline(name)?.sourceId)
+            assertEquals(name, id, database.searchCandidates(name, "").first().sourceId)
+        }
+        assertEquals("121414", database.lookupOffline("炸鲭鱼")?.sourceId)
+        assertNull(database.lookupOffline("炒鲭鱼", "煎鲭鱼"))
+    }
+
+    @Test fun generatedEnglishTermsCannotReplaceAnExplicitFoodOrCookingMethod() = runBlocking {
+        val database = client()
+        assertNull(database.lookupOffline("black bean", "黑豆", "黑豆干"))
+        assertNull(database.lookupOffline("potato", "马铃薯", "洋芋片"))
+        assertEquals("Q4200201", database.lookupOffline("potato chips", "薯片", "洋芋片")?.sourceId)
+        assertEquals("J0414801", database.lookupOffline("mackerel fried", "鲭鱼（炒）", "炒鲭鱼")?.sourceId)
+        assertNull(database.lookupOffline("mackerel raw", "鲭鱼（煎）", "煎鲭鱼"))
+    }
+
+    @Test fun enrichmentRejectsReusedReferencesForDifferentFoodFormsAndFlagsConflicts() = runBlocking {
+        val database = client()
+        val components = listOf(
+            "洋芋片" to "土豆", "黑豆干" to "黑豆（干）", "炒鲭鱼" to "鲭鱼（炸）", "豆腐皮" to null,
+        ).map { (name, previous) ->
+            com.click.lightmemo.domain.FoodComponent(name, name, name,
+                source = com.click.lightmemo.domain.ComponentSource.VISIBLE,
+                estimatedWeightG = 100.0, weightMinG = 100.0, weightMaxG = 100.0, confidence = 0.9,
+                nutritionReference = previous?.let { requireNotNull(database.lookupOffline(it)) })
+        }
+        val meal = com.click.lightmemo.domain.MealRecognition(true, "测试", listOf(
+            com.click.lightmemo.domain.RecognizedDish("dish", "测试",
+                com.click.lightmemo.domain.DishType.MIXED_DISH, 0.9, components)), 0.9, emptyList())
+        val result = database.enrich(meal, "").dishes.single().components
+        assertEquals(listOf("Q4200201", "R4700301", "J0414801", null), result.map { it.nutritionReference?.sourceId })
+        assertEquals(true, result.last().hasNutritionCandidates)
+    }
+
+    @Test fun ambiguousSameNameNutritionStaysAvailableForReview() = runBlocking {
+        val database = client()
+        for ((name, ids) in mapOf("豆腐皮" to setOf("031527", "R4700401"), "油条" to setOf("011409", "R3000101"))) {
+            assertNull(name, database.lookupOffline(name))
+            assertNull(name, database.lookup("unknown food", "key", name, name))
+            assertEquals(ids, database.searchCandidates(name, "").take(2).map { it.sourceId }.toSet())
+        }
+    }
+
+    @Test fun disablingTfdaDoesNotTurnProcessedFoodsIntoRawIngredientsOrChangeFryingMethod() = runBlocking {
+        val database = FoodDataCentralClient(
+            openAsset = { File(assets, it).inputStream() }, listAssets = { assets.list().orEmpty() },
+            databases = { com.click.lightmemo.data.NutritionDatabases(tfda = false) },
+        )
+        for (name in listOf("洋芋片", "黑豆干", "炒鲭鱼", "鲭鱼（煎）")) {
+            assertNull(name, database.lookupOffline(name))
+        }
+        assertEquals("031527", database.lookupOffline("豆腐皮")?.sourceId)
+        assertEquals("011409", database.lookupOffline("油条")?.sourceId)
+    }
+
+    @Test fun tfdaSwitchIsIndependentAndExcludesPreviousMatches() = runBlocking {
+        var enabled = com.click.lightmemo.data.NutritionDatabases(
+            srLegacy = false, foundation = false, fndds = false, china = false, online = false,
+        )
+        val database = FoodDataCentralClient(
+            openAsset = { File(assets, it).inputStream() }, listAssets = { assets.list().orEmpty() },
+            databases = { enabled },
+        )
+        val tfda = FoodDataCentralClient.DatabaseSource.TFDA
+        val bun = database.lookup("小笼包", "")!!
+        assertEquals("R2301101", bun.sourceId)
+        assertTrue(enabled.allows(bun.dataType))
+        assertTrue(database.browseOffline("小笼包", FoodDataCentralClient.DatabaseSource.CHINA).isEmpty())
+        assertEquals(bun, database.searchCandidates("小笼包", "").first())
+        enabled = enabled.copy(tfda = false, china = true, online = true)
+        assertFalse(enabled.allows(bun.dataType))
+        assertNull(database.lookup("小笼包", ""))
+        assertTrue(database.browseOffline(source = tfda).isEmpty())
+        assertTrue(database.browseOffline("小笼包", tfda).isEmpty())
+        assertTrue(database.searchCandidates("小籠包", "").none { it.isTfda })
+        assertEquals("012401x", database.lookupOffline("米飯（蒸）")?.sourceId)
+        enabled = enabled.copy(tfda = true)
+        assertEquals(bun, database.lookupOffline("小籠包"))
     }
 
     @Test fun statusChecksExpandedAndGzipAssetsWithoutReadingThem() {

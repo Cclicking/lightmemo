@@ -13,6 +13,41 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FoodChatTest {
+    @Test fun photoThenTextRetriesWithoutImageAndAcceptsNullOptionalLists() = runBlocking {
+        val requests = mutableListOf<String>()
+        val replies = listOf(
+            """{"is_food_image":false}""",
+            """{"dishes":[{"components":[]}]}""",
+            """{"is_food_image":true,"meal_name":"米饭","image_quality_issues":null,"dishes":[{"dish_name":"米饭","children":null}]}""",
+        )
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val buffer = okio.Buffer()
+            chain.request().body!!.writeTo(buffer)
+            requests.add(buffer.readUtf8())
+            val content = kotlinx.serialization.json.JsonPrimitive(replies[requests.lastIndex])
+            val body = """{"choices":[{"message":{"content":$content}}]}"""
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                .code(200).message("OK").body(body.toResponseBody()).build()
+        }.build()
+        val client = FoodRecognitionClient(httpClient = http)
+        val url = "https://example.test/v1"
+        client.recognize(url, "key", "photo", "YWJj", userDescription = "旧描述")
+        val meal = client.recognizeFromText(url, "key", "text", "米饭一碗")
+        assertEquals("米饭", meal.mealName)
+        assertEquals(3, requests.size)
+        assertTrue(requests.first().contains("data:image"))
+        assertTrue(requests.drop(1).all {
+            it.contains("米饭一碗") && !it.contains("data:image") && !it.contains("旧描述")
+        })
+    }
+
+    @Test fun stripsDuplicateAndBuiltInOptions() {
+        val result = FoodRecognitionClient().parseFoodChatReply(
+            """{"reply":"确认一下","summary":"米饭","ready":false,"question":{"prompt":"多少？","options":[" 半碗 ","半碗","","一碗","自行输入","记不清，按常见份量估算"]}}"""
+        )
+        assertEquals(listOf("半碗", "一碗", "记不清，按常见份量估算"), result.question!!.answerOptions)
+    }
+
     @Test fun sendsConversationInOrderAndReturnsSeparateMealSummary() = runBlocking {
         var requestBody = ""
         val http = OkHttpClient.Builder().addInterceptor { chain ->

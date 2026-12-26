@@ -291,19 +291,21 @@ fun ComponentResultRow(
             )
             val ref = component.nutritionReference
             val noCandidates = ref == null && component.hasNutritionCandidates == false
-            val highCalories = component.needsCalorieConfirmation
+            val needsConfirmation = component.needsCalorieConfirmation
             Text(
                 text = ref?.let {
-                    when {
+                    val source = when {
                         it.dataType.contains("AI估算") -> "来自 AI 估算 · 仅供参考"
+                        it.isTfda -> "来自 TFDA #${it.sourceId}"
                         it.dataType.contains("中国") -> "来自 中国食物成分表 #${it.sourceId}"
                         else -> "来自 USDA #${it.sourceId}"
-                    } + if (highCalories) " · 需确认" else ""
+                    }
+                    if (needsConfirmation) "需确认 · $source" else source
                 } ?: if (noCandidates) "未匹配到营养数据" else "需确认",
                 style = MiuixTheme.textStyles.footnote2,
                 color = when {
                     noCandidates -> MiuixTheme.colorScheme.error
-                    ref == null || highCalories -> MiuixTheme.colorScheme.primary
+                    ref == null || needsConfirmation -> MiuixTheme.colorScheme.primary
                     else -> MiuixTheme.colorScheme.onSurfaceVariantSummary
                 },
                 maxLines = 1,

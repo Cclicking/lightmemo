@@ -40,7 +40,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 
-private val databaseSources = listOf("全部离线食物", "中国食物成分表", "USDA 全部", "USDA Foundation", "USDA SR Legacy", "USDA FNDDS")
+private val databaseSources = listOf("全部离线食物", "中国食物成分表", "USDA 全部", "USDA Foundation", "USDA SR Legacy", "USDA FNDDS", "TFDA 食品营养成分")
 private const val DatabaseResultLimit = 120
 
 @Composable
@@ -75,6 +75,7 @@ fun FoodDatabaseScreen(
                     3 -> FoodDataCentralClient.DatabaseSource.USDA_FOUNDATION
                     4 -> FoodDataCentralClient.DatabaseSource.USDA_SR_LEGACY
                     5 -> FoodDataCentralClient.DatabaseSource.USDA_FNDDS
+                    6 -> FoodDataCentralClient.DatabaseSource.TFDA
                     else -> FoodDataCentralClient.DatabaseSource.ALL
                 },
                 limit = DatabaseResultLimit + 1,

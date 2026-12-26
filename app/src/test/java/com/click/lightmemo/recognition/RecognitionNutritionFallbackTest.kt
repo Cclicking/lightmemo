@@ -37,6 +37,15 @@ class RecognitionNutritionFallbackTest {
         ))).nutrition.caloriesKcal, 0.001)
     }
 
+    @Test fun anEstimateDoesNotHidePendingDatabaseChoices() = runTest {
+        val original = meal(component("豆腐皮").copy(hasNutritionCandidates = true))
+        val estimated = original.withAiNutritionFallback { Nutrition(200.0) }.dishes.single().components.single()
+        assertTrue(estimated.needsCalorieConfirmation)
+        assertFalse(estimated.copy(hasNutritionCandidates = false).needsCalorieConfirmation)
+        val selected = NutritionReference("R4700401", "豆腐皮", "TFDA", Nutrition(209.0))
+        assertFalse(estimated.copy(nutritionReference = selected).needsCalorieConfirmation)
+    }
+
     @Test fun includesNestedComponentsAndIsolatesEstimateFailures() = runTest {
         val original = meal(component("failed"))
         val nested = original.copy(dishes = listOf(original.dishes.single().copy(

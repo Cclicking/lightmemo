@@ -58,6 +58,8 @@ internal object FoodSearchMatching {
         "fillets" to "fillet", "stock" to "broth", "blanched" to "boiled",
     )
     private val chineseAliases = mapOf(
+        // 洋芋片 is a snack. Replacing 洋芋 first would let the shape rule reduce it to 土豆.
+        "洋芋片" to "薯片",
         "西蓝花" to "西兰花", "绿花菜" to "西兰花", "绿菜花" to "西兰花", "青花菜" to "西兰花",
         "马铃薯" to "土豆", "洋芋" to "土豆", "西红柿" to "番茄", "番薯" to "甘薯",
         "红薯" to "甘薯", "地瓜" to "甘薯", "包菜" to "结球甘蓝", "卷心菜" to "结球甘蓝",
@@ -74,6 +76,7 @@ internal object FoodSearchMatching {
         "炸" to "fried", "烤" to "roasted", "干制" to "dried",
     )
     private val cookingPrefixes = chineseStates.keys.sortedByDescending { it.length }
+    private val fryingMethods = setOf("炒", "煎", "炸")
     // Exact identities only: a substring such as 鸡蛋 in 鸡蛋面 must never translate to egg.
     private val bilingualNames = mapOf(
         "米饭" to "rice cooked", "白米饭" to "rice white cooked", "大米" to "rice raw",
@@ -126,7 +129,7 @@ internal object FoodSearchMatching {
         if (input.none { it in '\u4e00'..'\u9fff' }) listOf(english(input).let { if (it == "ice") "water" else it }) else {
             chineseIdentities(input, stripShape = true).mapNotNull { identity ->
                 bilingualNames[identity]?.let { name ->
-                    val state = chineseState(input)
+                    val state = chineseState(input).intersect(states)
                     if (state.isEmpty()) name else (terms(name) - states + state).joinToString(" ")
                 }
             }
@@ -134,6 +137,9 @@ internal object FoodSearchMatching {
     }.filter { it.isNotBlank() }.distinct()
 
     private fun compatible(requested: Set<String>, actual: Set<String>, requireState: Boolean): Boolean {
+        // English "fried" alone cannot distinguish these, but two explicit Chinese methods must agree.
+        val frying = requested.intersect(fryingMethods)
+        if (frying.size > 1 || (frying.isNotEmpty() && actual.any { it in fryingMethods && it !in frying })) return false
         if ("raw" in requested && actual.any { it in states - "raw" }) return false
         if (requested.any { it in states - "raw" } && "raw" in actual) return false
         val requestedMethods = requested.intersect(methods).map(::methodFamily).toSet()
@@ -144,7 +150,9 @@ internal object FoodSearchMatching {
     }
 
     fun statesAgree(queries: List<String>, description: String): Boolean = compatible(
-        queries.flatMap { terms(english(it)).intersect(states) }.toSet(),
+        queries.flatMap { query ->
+            if (query.any { it in '\u4e00'..'\u9fff' }) chineseState(query) else terms(english(query)).intersect(states)
+        }.toSet(),
         terms(english(description)).intersect(states), requireState = true,
     )
 
@@ -218,11 +226,15 @@ internal object FoodSearchMatching {
     }
 
     private fun chineseState(value: String): Set<String> = buildSet {
+        fun addState(part: String) {
+            chineseStates[part]?.let { add(it) }
+            if (part == "油炸") add("炸") else if (part in fryingMethods) add(part)
+        }
         // Only bracketed/prefix cooking descriptions; 生菜、花生、干酪 are food identities.
         brackets.findAll(value).forEach { match ->
-            match.groupValues[1].split(aliasSeparators).forEach { part -> chineseStates[part]?.let { add(it) } }
+            match.groupValues[1].split(aliasSeparators).forEach { addState(it.trim()) }
         }
-        cookingPrefix(value)?.let { add(chineseStates.getValue(it)) }
+        cookingPrefix(value)?.let { addState(it) }
         if (value.contains("米饭")) add("cooked")
     }
 
@@ -231,6 +243,22 @@ internal object FoodSearchMatching {
         return cookingPrefixes.firstOrNull {
             value.startsWith(it) && value.length > it.length
         }
+    }
+
+    /** Preserve processing qualifiers and shape words when comparing complete sample names. */
+    fun primaryChineseName(value: String): String {
+        val main = brackets.replace(value) { match ->
+            if (match.value.first() in aliasBrackets || match.groupValues[1] in optionalChineseDescriptors) ""
+            else "(${match.groupValues[1]})"
+        }.replace('，', ',').replace(" ", "")
+        val method = cookingPrefix(main) ?: return main
+        return "${main.removePrefix(method)}($method)"
+    }
+
+    fun withChinesePreparation(englishName: String, name: String): String {
+        if (englishName.isBlank()) return ""
+        // Some samples have e.g. "Mackerel" in English and the actual method only in Chinese.
+        return (englishName.split(' ') + chineseState(name).intersect(states)).distinct().joinToString(" ")
     }
 
     private fun normalizeChineseIdentity(value: String, stripShape: Boolean): String {
@@ -305,6 +333,12 @@ internal object FoodSearchMatching {
 
     fun requestedChineseStates(inputs: List<String>, queries: List<String>): Set<String> =
         inputs.flatMap { chineseState(it) }.toSet() + queries.flatMap { terms(english(it)).intersect(states) }
+
+    fun preparationAllowsReuse(inputs: List<String>, description: String): Boolean = compatible(
+        requestedChineseStates(inputs, inputs),
+        chineseState(description) + terms(english(description)).intersect(states),
+        requireState = false,
+    )
 
     fun chineseStatesAgree(requested: Set<String>, food: ChineseFood): Boolean =
         compatible(requested, food.cookingStates, requireState = true)

@@ -8,7 +8,7 @@ enum class NutritionMatchSource { USDA_OFFLINE, USDA_ONLINE, CHINA, MISSING }
 object DiagnosticEvents {
     fun source(reference: NutritionReference?): NutritionMatchSource = when {
         reference == null -> NutritionMatchSource.MISSING
-        reference.dataType.contains("中国") || reference.dataType.contains("china", true) -> NutritionMatchSource.CHINA
+        reference.hasChineseName || reference.dataType.contains("china", true) -> NutritionMatchSource.CHINA
         reference.dataType.contains("offline", true) -> NutritionMatchSource.USDA_OFFLINE
         else -> NutritionMatchSource.USDA_ONLINE
     }

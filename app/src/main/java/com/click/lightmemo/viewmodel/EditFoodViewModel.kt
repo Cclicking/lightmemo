@@ -418,7 +418,7 @@ class EditFoodViewModel(app: Application, private val savedState: SavedStateHand
 /** Create a user-entered component from a selected database row. */
 fun newFoodComponent(query: String, grams: Double, reference: NutritionReference): FoodComponent {
     val name = query.trim()
-    val databaseQuery = if (reference.dataType.contains("中国")) name else reference.description
+    val databaseQuery = if (reference.hasChineseName) name else reference.description
     return FoodComponent(
         id = java.util.UUID.randomUUID().toString(),
         name = name,

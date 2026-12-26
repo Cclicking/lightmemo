@@ -23,7 +23,20 @@ fun localProp(key: String): String? =
     localProperties.getProperty(key)?.takeIf { it.isNotBlank() }
         ?: System.getenv(key)?.takeIf { it.isNotBlank() }
 
-val appVersionName = "1.6.1"
+val appVersionName = "1.6.2"
+
+abstract class PrepareLicenseAssets : DefaultTask() {
+    @get:InputFile
+    abstract val licenseFile: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun copyLicense() {
+        licenseFile.get().asFile.copyTo(outputDir.file("LICENSE").get().asFile, overwrite = true)
+    }
+}
 
 android {
     namespace = "com.click.lightmemo"
@@ -33,7 +46,7 @@ android {
         applicationId = "com.click.lightmemo"
         minSdk = 31
         targetSdk = 37
-        versionCode = 39
+        versionCode = 40
         versionName = appVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
@@ -91,6 +104,13 @@ android {
 }
 
 androidComponents {
+    onVariants { variant ->
+        val assetsTask = tasks.register<PrepareLicenseAssets>("prepare${variant.name.replaceFirstChar { it.uppercase() }}LicenseAssets") {
+            licenseFile.set(rootProject.layout.projectDirectory.file("LICENSE"))
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(assetsTask, PrepareLicenseAssets::outputDir)
+    }
+
     onVariants(selector().withBuildType("release")) { variant ->
         variant.outputs.forEach { output ->
             output.outputFileName.set("Lightmemo-v${appVersionName}.apk")

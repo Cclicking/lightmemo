@@ -7,27 +7,35 @@
 
 | 数据源 | 快照 | 保留条目 | 资产 |
 | --- | --- | ---: | --- |
-| USDA Foundation | 2026-04 | 367 | `fdc_foundation_macros.tsv.gz` |
+| USDA Foundation | 2026-10 CSV v2 | 419 | `fdc_foundation_macros.tsv.gz` |
 | USDA SR Legacy | 2018-04（最终版） | 7,793 | `fdc_sr_legacy_macros.tsv.gz` |
 | USDA FNDDS | 2021–2023，2024-10 发布 | 5,431 | `fdc_fndds_macros.tsv.gz` |
 | 中国食物成分表 | 第6版，上游2026-09英文增强版 | 1,635 | `china_food_composition.tsv.gz` |
+| TFDA 食品营养成分 | 2026-10-05 | 2,160 | `tfda_macros.tsv.gz` |
 
-USDA 合计 13,591 条；包括中国库合计 15,226 条。不同数据库的条目可能描述相同食物，
+USDA 合计 13,643 条，加上两个中文库共 17,438 条。不同数据库的条目可能描述相同食物，
 该总数不是去除食物语义重复后的品种数。来源及版本保存在每条 `NutritionReference.dataType` 中，
-ID 保留原始 FDC ID；旧记录中的引用不做替换。
+USDA 保留原始 FDC ID，中国食物成分表保留食物编码，TFDA 保留整合编号。旧记录中的引用不做替换。
 
 ## 官方下载与校验和
 
-核查日期：2026-10-16。[官方数据下载页](https://fdc.nal.usda.gov/download-datasets/)。
+核查日期为 2026-12-26。[USDA 官方数据下载页](https://fdc.nal.usda.gov/download-datasets/)。
 
-Foundation 使用 [2026-04 CSV ZIP](https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_foundation_food_csv_2026-04-30.zip)。
+Foundation 使用 [2026-10 CSV v2 ZIP](https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_foundation_food_csv_2026-10-29.zip)（2026-11-19 修正版）。
 
-- 下载包 SHA-256：`70457ee9d9342f43bda2010318c85f04210c689fdeb9cd2da4c513b0e8dbc655`
-- 原包 `food.csv` 包含 469 条 `foundation_food` 主食物记录，另有大量实验样品等内部记录；内部记录不导入。
-- 保留四项营养完整的 367 条，跳过 102 条不完整记录。
-- 本次检查同版 JSON 包只包含 363 个非空对象及 32 个空记录，故选用覆盖更多有效主记录的 CSV。
-- 热量取自 2048 的 304 条、2047 的 32 条、1008 的 31 条。
-- 生成资产 SHA-256：`4bf0f328ef3faaa816ffe9b34fb0edba03b3ed6f76369f38823572878fb51fb8`
+- 下载包 SHA-256 为 `c3158a5d1b758f56ef20ec76d93603d2bf872e739d51f5f3079e3ef46181351a`。
+- 共 498 条主食物，保留四项完整的 419 条，跳过 79 条不完整记录。
+- 与 2026-04 快照相比增加 52 条，原 367 条名称和四项数值不变。
+- 热量取自 2048 的 305 条、2047 的 83 条、1008 的 31 条。
+- 生成资产 SHA-256 为 `c98cf0f6fecfc0dd0384146845ad4d86592ddd2828151a9cc472314238dbd053`。
+
+TFDA 使用[食品營養成分資料集](https://data.gov.tw/dataset/8543)的 [CSV 下载包](https://data.fda.gov.tw/data/opendata/export/20/csv)。
+该链接随上游更新。此次 ZIP 内的 `20_2.csv` 时间为 2026-10-05。
+
+- 下载包 SHA-256 为 `9aeb0cdbefad3f82be9b4089f044c8d0bc087a6b7453ba96832d126ff6ea3aa1`。
+- 按整合编号聚合 2,213 个样品，保留 2,160 个，跳过 53 个缺项样品。原始每 100 克数据采用熱量（kcal）、粗蛋白、總碳水化合物和粗脂肪（g）。不用“修正熱量”或每份含量替代。
+- 生成资产 SHA-256 为 `7e68c22206806e286966236513abf88521d938284e9151b492426bb3829be191`。
+- 数据适用[政府資料開放授權條款第 1 版](https://data.gov.tw/about/doc?chapter=14&doc=5)，署名见[第三方来源说明](THIRD-PARTY-NOTICES.md)。
 
 FNDDS 使用 [2021–2023 JSON ZIP](https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_survey_food_json_2024-10-31.zip)。
 
@@ -53,10 +61,27 @@ USDA 数据许可说明见 [第三方来源说明](THIRD-PARTY-NOTICES.md)。
 在项目根目录运行，下载包放在忽略版本控制的 `build/nutrition-import/`：
 
 ```powershell
-python tools/generate_fdc_asset.py build/nutrition-import/foundation-2026-04-csv.zip app/src/main/assets/fdc_foundation_macros.tsv.gz
+python tools/generate_fdc_asset.py build/nutrition-import/foundation-2026-10-csv-v2.zip app/src/main/assets/fdc_foundation_macros.tsv.gz
 python tools/generate_fdc_asset.py build/nutrition-import/fndds-2021-2023.zip app/src/main/assets/fdc_fndds_macros.tsv.gz
-python -m unittest discover -s tools -p test_generate_fdc_asset.py
+python tools/generate_tfda_asset.py build/nutrition-import/tfda-2026-10.zip app/src/main/assets/tfda_macros.tsv.gz
+python -m unittest discover -s tools -p "test_generate_*_asset.py"
 ```
+
+`tools/generate_tfda_asset.py` 接受 UTF-8 CSV 或内含 CSV 的 ZIP，按照文件内容识别压缩格式。脚本校验四项单位，拒绝同一编号下重复的营养字段或不一致的名称和状态，同一输入可重复生成相同资产。
+
+## TFDA 名称和匹配
+
+TFDA 默认开启。数据管理中可单独关闭，旧备份缺少该字段时沿用默认值。数据库浏览可单独筛选 TFDA。
+诊断页把两个中文库合计为中文离线命中，记录和候选按来源及原始编号区分。
+
+`food_name_variants.txt` 每行是繁体字和对应简体字，初始字表根据两库食物名称和俗名通过 Windows LCMapStringEx 转换并校正。运行时只在本地对检索词和食物名做逐字归一化，不转换用户输入的原始记录。新增数据时需检查新增异体字。
+样品状态从内容描述的“樣品狀態”中提取，标注生、熟、干制、湿面、冷冻和去汤等差异。举例来说，雞蛋麵显示为“鸡蛋面（干制）”。
+
+自动选择 TFDA 需要中文完整名称唯一命中，并通过食物身份、状态和做法检查。英文、俗名或不完整的配方名称可用于查找候选。仅输入“珍珠奶茶”时可手动选择糖度。
+
+完整主名称比别名、去除形态词后的名称优先。“洋芋片”保留薯片含义，“土豆片”仍可匹配马铃薯。“黑豆干”和“黑豆（干）”分开匹配。明确写出的炒、煎、炸不能相互替代，“炒鲭鱼”和“鲭鱼（炒）”可匹配同一条目。中英文同时查询时，如果 TFDA 有唯一的完整中文名称，且其英文名和做法也符合检索词，优先于宽泛的英文结果。
+
+两个中文库都启用时，完整主名称相同、每 100 克热量相差至少 100 kcal 的条目（如豆腐皮、油条）留给用户确认。此阈值用于筛查同名差异。自动查询不会转用英文或在线结果绕过确认，候选列表仍保留两个来源。AI 补充估算后，有待选候选的成分仍显示“需确认”。其他同分候选优先中国食物成分表。
 
 ## 运行时匹配
 
@@ -72,7 +97,7 @@ python -m unittest discover -s tools -p test_generate_fdc_asset.py
 FNDDS 中未说明具体食物/做法的 NFS、NS 条目，以及检索词未明确指定的配方、加油或附加食材，
 不直接替代普通食材。整菜作为一个组成采用时，不应再次计入已包含的油或配料。
 
-三套离线库在诊断统计中均归为 USDA 离线命中；数据库浏览支持各自独立筛选。
+三套 USDA 离线库在诊断统计中均归为 USDA 离线命中，数据库浏览支持各自独立筛选。
 
 常用检索词支持全角 `［别名］` 和多个顿号分隔的别名。“块、片、丝、丁”等形态词仅在查询的
 剩余部分为已知食物时去掉，不更改数据库条目的别名，避免把牛肉部位“黄瓜条”当作黄瓜。

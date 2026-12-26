@@ -189,7 +189,7 @@ class FoodRecognitionClient(
     ): FoodChatReply = withContext(Dispatchers.IO) {
         validateConfig(baseUrl, apiKey)
         require(history.isNotEmpty() && history.last().fromUser) { "请先描述吃了什么" }
-        val content = complete(baseUrl, apiKey, model, listOf(textMessage("system", """
+        val messages = listOf(textMessage("system", """
             你是饮食记录助手，通过中文对话帮助用户记录本人实际吃下的一餐。当前餐次：$mealType。
             先整理用户描述，再只追问对摄入量影响最大的缺失信息，例如本人吃的份量、饮料容量、蘸料。
             每轮只问一个简短问题，不重复问已回答的问题。不按聚餐人数直接平分整桌菜。
@@ -209,8 +209,23 @@ class FoodRecognitionClient(
         """.trimIndent())) + history.map {
             val question = it.question?.let { q -> "\n${q.prompt}\n选项：${q.answerOptions.joinToString("；")}" }.orEmpty()
             textMessage(if (it.fromUser) "user" else "assistant", it.text + question)
-        })
-        parseFoodChatReply(content)
+        }
+        structuredReply(baseUrl, apiKey, model, messages,
+            "请重新按系统要求输出完整 JSON。追问时 options 必须是 2 到 5 个不同的具体答案字符串。", ::parseFoodChatReply)
+    }
+
+    // Retry only a malformed model answer. Transport and authentication failures propagate.
+    private suspend fun <T> structuredReply(
+        baseUrl: String, apiKey: String, model: String, messages: List<ChatMessage>,
+        correction: String, parse: (String) -> T,
+    ): T {
+        val first = complete(baseUrl, apiKey, model, messages, preferJson = true)
+        return try {
+            parse(first)
+        } catch (_: RecognitionException) {
+            val retry = messages + textMessage("user", correction)
+            parse(complete(baseUrl, apiKey, model, retry, preferJson = true))
+        }
     }
 
     internal fun parseFoodChatReply(content: String): FoodChatReply {
@@ -221,14 +236,17 @@ class FoodRecognitionClient(
         }
         if (result.reply.isBlank()) throw RecognitionException("对话回复为空，请重试")
         val question = result.question?.let {
-            FoodChatQuestion(it.prompt.trim(), it.options.map(String::trim).distinct())
+            val options = it.options.map(String::trim).filterNot { option ->
+                option.isBlank() || option.contains("记不清") ||
+                    option in setOf("自行输入", "其他", "自定义", "不确定", "手动输入")
+            }.distinct().take(5)
+            FoodChatQuestion(it.prompt.trim(), options)
         }
         if (result.ready) {
             if (result.summary.isBlank() || question != null) {
                 throw RecognitionException("餐食草稿不完整，请重试")
             }
-        } else if (question == null || question.prompt.isBlank() || question.options.size !in 2..5 ||
-            question.options.any { it.isBlank() || it.contains("记不清") }) {
+        } else if (question == null || question.prompt.isBlank() || question.options.size !in 2..5) {
             throw RecognitionException("对话问题选项异常，请重试")
         }
         return result.copy(reply = result.reply.trim(), summary = result.summary.trim(), question = question)
@@ -333,6 +351,8 @@ class FoodRecognitionClient(
     }
 
     /** 纯文字快速识别：根据描述拆出完整菜品与组成，并估计克重。 */
+    private val textJson = Json(json) { coerceInputValues = true }
+
     suspend fun recognizeFromText(
         baseUrl: String,
         apiKey: String,
@@ -344,10 +364,7 @@ class FoodRecognitionClient(
     ): MealRecognition = withContext(Dispatchers.IO) {
         validateConfig(baseUrl, apiKey)
         if (text.isBlank()) throw RecognitionException("请输入要识别的食物")
-        val content = complete(
-            baseUrl,
-            apiKey,
-            model,
+        structuredReply(baseUrl, apiKey, model,
             listOf(
                 promptMessage(RecognitionPrompt.TEXT),
                 textMessage(
@@ -361,8 +378,14 @@ class FoodRecognitionClient(
                     """.trimIndent(),
                 ),
             ),
-        )
-        parseVisualJson(extractJson(content))
+            "请按文字识别示例重新输出完整 JSON，每个食材必须包含 name、database_query 和三个数字克重字段。",
+        ) { response ->
+            try {
+                textJson.decodeFromString<VisualMealDto>(extractJson(response)).toDomain()
+            } catch (e: Exception) {
+                throw RecognitionException("文字识别结果格式不完整，请重试", e)
+            }
+        }
     }
 
     private fun validateConfig(baseUrl: String, apiKey: String) {

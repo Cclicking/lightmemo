@@ -268,7 +268,7 @@ fun EditFoodScreen(
                         component.copy(
                             name = if (replacingName) selectedQuery else component.name,
                             nutritionReference = reference,
-                            databaseQuery = if (replacingName && reference.dataType.contains("中国")) {
+                            databaseQuery = if (replacingName && reference.hasChineseName) {
                                 selectedQuery
                             } else {
                                 reference.description

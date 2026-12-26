@@ -36,7 +36,9 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
-/** Supplied English uses USDA first; exact Chinese matches precede dictionary translations. */
+private const val SAME_NAME_REVIEW_GAP_KCAL_PER_100G = 100.0
+
+/** Prefer an unambiguous bilingual match, then supplied English, before dictionary translations. */
 class FoodDataCentralClient internal constructor(
     private val openAsset: (String) -> java.io.InputStream,
     private val listAssets: () -> Array<out String>,
@@ -65,7 +67,32 @@ class FoodDataCentralClient internal constructor(
     private val usdaIndex by lazy {
         FoodSearchIndex(usdaFoods) { FoodSearchMatching.englishRecallTerms(it.normalizedDescription) }
     }
-    private val chinaFoods: List<ChinaFood> by lazy { loadChinaFoods() }
+    private val nameVariants by lazy {
+        if (!assetsExist("food_name_variants.txt")) emptyMap() else
+            openAsset("food_name_variants.txt").bufferedReader().useLines { lines ->
+                lines.filter { it.length == 2 }.associate { it[0] to it[1] }
+            }
+    }
+
+    private fun simplified(text: String): String {
+        if (text.none { it in '\u4e00'..'\u9fff' }) return text
+        val variants = nameVariants
+        return buildString(text.length) { text.forEach { append(variants[it] ?: it) } }
+    }
+
+    private val chinaFoods by lazy { loadChineseFoods(ChineseDatabase.CHINA) }
+    private val tfdaFoods by lazy {
+        if (hasTfdaAsset) loadChineseFoods(ChineseDatabase.TFDA) else emptyList()
+    }
+    private val hasTfdaAsset by lazy {
+        val asset = ChineseDatabase.TFDA.asset
+        assetsExist(asset, "$asset.gz")
+    }
+    // Aliases and English names can describe multiple recipes. Only complete sample names
+    // participate in automatic matching, while the full index is available for manual review.
+    private val tfdaByName by lazy { tfdaFoods.groupBy { it.primaryName } }
+    private val chinaByName by lazy { chinaFoods.groupBy { it.primaryName } }
+    private val tfdaIndex by lazy { FoodSearchIndex(tfdaFoods) { it.features.recallKeys } }
     private val chinaIndex by lazy { FoodSearchIndex(chinaFoods) { it.features.recallKeys } }
 
     data class OfflineDbStatus(
@@ -74,6 +101,7 @@ class FoodDataCentralClient internal constructor(
         val srLegacyAvailable: Boolean = usdaAvailable,
         val foundationAvailable: Boolean = false,
         val fnddsAvailable: Boolean = false,
+        val tfdaAvailable: Boolean = false,
     )
 
     enum class DatabaseSource {
@@ -83,6 +111,7 @@ class FoodDataCentralClient internal constructor(
         USDA_FOUNDATION,
         USDA_SR_LEGACY,
         USDA_FNDDS,
+        TFDA,
     }
 
     /** 仅探测离线资产是否存在，避免触发全库解析。 */
@@ -92,6 +121,7 @@ class FoodDataCentralClient internal constructor(
         }
         return OfflineDbStatus(
             usdaAvailable = sources.values.any { it },
+            tfdaAvailable = hasTfdaAsset,
             chinaAvailable = assetsExist("china_food_composition.tsv", "china_food_composition.tsv.gz"),
             srLegacyAvailable = sources[OfflineUsdaDatabase.SR_LEGACY] == true,
             foundationAvailable = sources[OfflineUsdaDatabase.FOUNDATION] == true,
@@ -108,11 +138,15 @@ class FoodDataCentralClient internal constructor(
         withContext(Dispatchers.IO) {
             val enabled = databases()
             val components = meal.dishes.flatMap { it.allComponents }.distinctBy { it.id }
-            val pending = components.filter { component ->
-                component.nutritionReference?.let {
-                    enabled.allows(it.dataType) && FoodIdentitySafety.allowsReference(component, it)
-                } != true
-            }.groupBy { inputs(it.databaseQuery, it.chinaDatabaseQuery, it.name) }
+            val reusable = components.mapNotNull { component ->
+                val ref = component.nutritionReference ?: return@mapNotNull null
+                if (!enabled.allows(ref.dataType) || !FoodIdentitySafety.allowsReference(component, ref)) return@mapNotNull null
+                val queries = inputs(component.databaseQuery, component.chinaDatabaseQuery, component.name)
+                if (!FoodSearchMatching.preparationAllowsReuse(queries, ref.description)) return@mapNotNull null
+                component.id to ref
+            }.toMap()
+            val pending = components.filterNot { it.id in reusable }
+                .groupBy { inputs(it.databaseQuery, it.chinaDatabaseQuery, it.name) }
             val permits = Semaphore(3)
             val resolved = pending.keys.map { queries -> async {
                 permits.withPermit {
@@ -123,9 +157,7 @@ class FoodDataCentralClient internal constructor(
                 }
             } }.awaitAll().toMap()
             val matches = components.associate { component ->
-                val reference = component.nutritionReference?.takeIf {
-                    enabled.allows(it.dataType) && FoodIdentitySafety.allowsReference(component, it)
-                }
+                val reference = reusable[component.id]
                 val match = if (reference != null) reference to null
                     else resolved.getValue(inputs(component.databaseQuery, component.chinaDatabaseQuery, component.name))
                 // Emit diagnostics on this coroutine, once per original unresolved component.
@@ -177,7 +209,7 @@ class FoodDataCentralClient internal constructor(
         }
 
     private fun inputs(query: String, chineseQuery: String, originalName: String) =
-        listOf(query, chineseQuery, originalName).map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        listOf(query, chineseQuery, originalName).map { simplified(it.trim()) }.filter { it.isNotBlank() }.distinct()
 
     private fun reportMatch(reference: NutritionReference?) {
         runCatching { onMatch(com.click.lightmemo.domain.DiagnosticEvents.source(reference)) }
@@ -191,6 +223,9 @@ class FoodDataCentralClient internal constructor(
         // Source preferences are part of the key so disabled sources cannot survive in cache.
         val cacheKey = LookupCacheKey(inputs, enabled, apiKey.isNotBlank())
         memoryCache[cacheKey]?.let { return it }
+        // Do not let an alternative English query or an online fallback decide between different recipes.
+        val exactTfda = if (enabled.tfda && hasTfdaAsset) exactTfdaFoods(primaryNames(inputs)) else emptyList()
+        if (exactTfda.size > 1 || (enabled.china && exactTfda.any(::conflictingCalories))) return null
         val englishQueries = FoodSearchMatching.englishQueries(inputs)
         val suppliedEnglish = FoodSearchMatching.englishQueries(inputs.filter { input ->
             input.none { it in '\u4e00'..'\u9fff' }
@@ -198,7 +233,16 @@ class FoodDataCentralClient internal constructor(
         val translatedEnglish = englishQueries - suppliedEnglish.toSet()
         // The original recognized food is an independent constraint; generated search terms can be wrong.
         val validationQueries = englishQueries + inputs.filter { it.any { c -> c in '\u4e00'..'\u9fff' } }
-        val resolved = scoreUsda(suppliedEnglish, true, validationQueries, enabled = enabled).maxByOrNull { it.score }?.reference
+        // A bilingual sample can be more specific than the generated English query (炒 vs fried).
+        val bilingual = exactTfda.singleOrNull()?.takeIf { food ->
+            suppliedEnglish.isNotEmpty() && food.normalizedEnglishName.isNotBlank() &&
+                (!enabled.china || food.primaryName !in chinaByName) &&
+                suppliedEnglish.all { FoodSearchMatching.englishMatch(it, food.normalizedEnglishName).canAutoAccept }
+        }
+        val resolved = bilingual?.let {
+            scoreChina(inputs, englishQueries, automatic = true, englishRecallQueries = suppliedEnglish,
+                enabled = enabled, source = DatabaseSource.TFDA).firstOrNull()?.reference
+        } ?: scoreUsda(suppliedEnglish, true, validationQueries, enabled = enabled).maxByOrNull { it.score }?.reference
             ?: findChinaLocal(inputs, englishQueries, englishRecallQueries = suppliedEnglish, enabled = enabled)
             // Keep exact Chinese database matches ahead of dictionary translations.
             ?: scoreUsda(translatedEnglish, true, validationQueries, enabled = enabled).maxByOrNull { it.score }?.reference
@@ -207,6 +251,15 @@ class FoodDataCentralClient internal constructor(
             ?: apiKey.takeIf { allowOnline && enabled.online && it.isNotBlank() }?.let { findOnlineMatch(englishQueries, session, validationQueries) }
         resolved?.also { memoryCache[cacheKey] = it }
         return resolved
+    }
+
+    private fun primaryNames(inputs: List<String>) = inputs.filter { input -> input.any { it in '\u4e00'..'\u9fff' } }
+        .map { FoodSearchMatching.primaryChineseName(it) }.toSet()
+
+    private fun exactTfdaFoods(names: Set<String>) = names.mapNotNull { tfdaByName[it]?.singleOrNull() }
+
+    private fun conflictingCalories(sample: ChinaFood): Boolean = chinaByName[sample.primaryName].orEmpty().any {
+        kotlin.math.abs(sample.reference.per100g.caloriesKcal - it.reference.per100g.caloriesKcal) >= SAME_NAME_REVIEW_GAP_KCAL_PER_100G
     }
 
     data class CandidateUpdate(val results: List<NutritionReference>, val searchingOnline: Boolean)
@@ -234,7 +287,7 @@ class FoodDataCentralClient internal constructor(
         query: String, apiKey: String, limit: Int, chineseQuery: String, originalName: String,
         onLocalResults: suspend (List<NutritionReference>) -> Unit = {},
     ): List<NutritionReference> = withContext(Dispatchers.IO) {
-        val inputs = listOf(query, chineseQuery, originalName).filter { it.isNotBlank() }.distinct()
+        val inputs = inputs(query, chineseQuery, originalName)
         if (inputs.isEmpty()) return@withContext emptyList()
         val enabled = databases()
         val englishQueries = FoodSearchMatching.englishQueries(inputs)
@@ -265,13 +318,16 @@ class FoodDataCentralClient internal constructor(
         limit: Int = 120,
     ): List<NutritionReference> = withContext(Dispatchers.IO) {
         val enabled = databases()
-        val normalized = query.trim()
+        val normalized = simplified(query.trim())
         if (normalized.isBlank()) {
             val sourceItems = buildList {
                 if (enabled.china && (source == DatabaseSource.ALL || source == DatabaseSource.CHINA)) {
                     addAll(chinaFoods.map { it.reference })
                 }
-                if (source != DatabaseSource.CHINA) {
+                if (enabled.tfda && (source == DatabaseSource.ALL || source == DatabaseSource.TFDA)) {
+                    addAll(tfdaFoods.map { it.reference })
+                }
+                if (source != DatabaseSource.CHINA && source != DatabaseSource.TFDA) {
                     addAll(usdaFoods.filter { enabled.allows(it.reference.dataType) &&
                         (source == DatabaseSource.ALL || source == DatabaseSource.USDA || it.source.filter == source) }
                         .map { it.reference })
@@ -283,7 +339,7 @@ class FoodDataCentralClient internal constructor(
         } else {
             val englishQueries = FoodSearchMatching.englishQueries(listOf(normalized))
             when (source) {
-                DatabaseSource.CHINA -> rankChina(listOf(normalized), englishQueries, false, enabled = enabled)
+                DatabaseSource.CHINA, DatabaseSource.TFDA -> rankChina(listOf(normalized), englishQueries, false, enabled = enabled, source = source)
                     .take(limit.coerceAtLeast(1)).map { it.reference }
                 DatabaseSource.USDA, DatabaseSource.USDA_FOUNDATION,
                 DatabaseSource.USDA_SR_LEGACY, DatabaseSource.USDA_FNDDS -> rankUsda(englishQueries, false, source = source, enabled = enabled)
@@ -351,7 +407,8 @@ class FoodDataCentralClient internal constructor(
         automatic: Boolean,
         englishRecallQueries: List<String> = queries,
         enabled: NutritionDatabases,
-    ): List<RankedReference> = scoreChina(inputs, queries, automatic, englishRecallQueries, enabled)
+        source: DatabaseSource = DatabaseSource.ALL,
+    ): List<RankedReference> = scoreChina(inputs, queries, automatic, englishRecallQueries, enabled, source)
         .sortedByDescending { it.score }.toList()
 
     private fun scoreChina(
@@ -360,24 +417,36 @@ class FoodDataCentralClient internal constructor(
         automatic: Boolean,
         englishRecallQueries: List<String> = queries,
         enabled: NutritionDatabases,
+        source: DatabaseSource = DatabaseSource.ALL,
     ): Sequence<RankedReference> {
-        if (!enabled.china) return emptySequence()
+        val includeChina = enabled.china && source != DatabaseSource.TFDA
+        val includeTfda = enabled.tfda && source != DatabaseSource.CHINA && hasTfdaAsset
+        if (!includeChina && !includeTfda) return emptySequence()
         val chineseQueries = inputs.map { FoodSearchMatching.prepareChineseQuery(it, queries.firstOrNull().orEmpty()) }
+        val primaryNames = primaryNames(inputs)
         val requestedStates = FoodSearchMatching.requestedChineseStates(inputs, queries)
-        return chinaIndex.candidates(FoodSearchMatching.chineseRecallKeys(chineseQueries, englishRecallQueries)).asSequence()
-            .mapNotNull { food ->
-                if (automatic && inputs.any { !FoodIdentitySafety.agrees(it, food.normalizedEnglishName.ifBlank { food.reference.description }) }) return@mapNotNull null
-                val chineseMatches = chineseQueries.map { query ->
-                    FoodSearchMatching.chineseMatch(query, food.features)
-                }
-                val englishMatches = englishRecallQueries.map { FoodSearchMatching.englishMatch(it, food.normalizedEnglishName) }
-                val matches = (chineseMatches + englishMatches).filter { !automatic || it.canAutoAccept }
-                val score = matches.maxOfOrNull { it.score } ?: return@mapNotNull null
-                if (automatic && food.normalizedEnglishName.isNotBlank() &&
-                    !FoodSearchMatching.englishConstraintsAgree(queries, food.normalizedEnglishName)) return@mapNotNull null
-                if (score < 0.25 || (automatic && !FoodSearchMatching.chineseStatesAgree(requestedStates, food.features))) null
-                else RankedReference(food.reference, score)
+        val keys = FoodSearchMatching.chineseRecallKeys(chineseQueries, englishRecallQueries)
+        val candidates = sequence {
+            if (includeChina) yieldAll(chinaIndex.candidates(keys))
+            if (includeTfda && automatic) {
+                exactTfdaFoods(primaryNames).singleOrNull()?.let { yield(it) }
+            } else if (includeTfda) {
+                yieldAll(tfdaIndex.candidates(keys))
             }
+        }
+        return candidates.mapNotNull { food ->
+            if (automatic && inputs.any { !FoodIdentitySafety.agrees(it, food.normalizedEnglishName.ifBlank { food.reference.description }) }) return@mapNotNull null
+            val chineseMatches = chineseQueries.map { query ->
+                FoodSearchMatching.chineseMatch(query, food.features)
+            }
+            val englishMatches = englishRecallQueries.map { FoodSearchMatching.englishMatch(it, food.normalizedEnglishName) }
+            val matches = (chineseMatches + englishMatches).filter { !automatic || it.canAutoAccept }
+            val score = matches.maxOfOrNull { it.score } ?: return@mapNotNull null
+            if (automatic && food.normalizedEnglishName.isNotBlank() &&
+                !FoodSearchMatching.englishConstraintsAgree(queries, food.normalizedEnglishName)) return@mapNotNull null
+            if (score < 0.25 || (automatic && !FoodSearchMatching.chineseStatesAgree(requestedStates, food.features))) null
+            else RankedReference(food.reference, if (food.primaryName in primaryNames) score + 1.0 else score)
+        }
     }
 
     private fun loadUsdaFoods(): List<LocalFood> = OfflineUsdaDatabase.entries.flatMap { source ->
@@ -405,30 +474,38 @@ class FoodDataCentralClient internal constructor(
         }
     }
 
-    private fun loadChinaFoods(): List<ChinaFood> = try {
-        openExpandedOrGzipAsset("china_food_composition.tsv").bufferedReader().useLines { lines ->
+    private enum class ChineseDatabase(val asset: String, val label: String) {
+        CHINA("china_food_composition.tsv", "中国食物成分表标准版（第6版）"),
+        TFDA("tfda_macros.tsv", "TFDA 食品营养成分 (offline 2026-10)"),
+    }
+
+    private fun loadChineseFoods(source: ChineseDatabase): List<ChinaFood> = try {
+        openExpandedOrGzipAsset(source.asset).bufferedReader().useLines { lines ->
             lines.drop(1).mapNotNull { line ->
                 val columns = line.split('\t')
-                if (columns.size != 7) return@mapNotNull null
+                val tfda = source == ChineseDatabase.TFDA
+                if (columns.size != (if (tfda) 9 else 7) || columns[0].isBlank() || columns[1].isBlank()) return@mapNotNull null
+                val values = columns.subList(3, 7).map { it.toDoubleOrNull() ?: return@mapNotNull null }
+                if (values.any { !it.isFinite() || it < 0 }) return@mapNotNull null
+                val name = simplified(columns[1])
+                val state = columns.getOrNull(8).orEmpty()
                 val reference = NutritionReference(
-                    sourceId = columns[0].takeIf { it.isNotBlank() } ?: return@mapNotNull null,
-                    description = columns[1],
-                    dataType = "中国食物成分表标准版（第6版）",
-                    per100g = Nutrition(
-                        caloriesKcal = columns[3].toDoubleOrNull() ?: return@mapNotNull null,
-                        proteinG = columns[4].toDoubleOrNull() ?: return@mapNotNull null,
-                        carbsG = columns[5].toDoubleOrNull() ?: return@mapNotNull null,
-                        fatG = columns[6].toDoubleOrNull() ?: return@mapNotNull null,
-                    ),
+                    sourceId = columns[0],
+                    description = if (state.isEmpty() || (state == "冷冻" && name.startsWith(state))) name else "$name（$state）",
+                    dataType = source.label,
+                    per100g = Nutrition(values[0], values[1], values[2], values[3]),
                 )
                 ChinaFood(
                     reference = reference,
-                    normalizedEnglishName = FoodSearchMatching.english(columns[2]),
+                    normalizedEnglishName = FoodSearchMatching.english(columns[2]).let {
+                        if (tfda) FoodSearchMatching.withChinesePreparation(it, reference.description) else it
+                    },
+                    aliases = if (tfda) simplified(columns[7]) else "",
                 )
             }.toList()
         }
     } catch (e: Exception) {
-        throw RecognitionException("中国食物成分离线数据库读取失败", e)
+        throw RecognitionException("${source.label} 数据库读取失败", e)
     }
 
     private fun openExpandedOrGzipAsset(baseName: String) = runCatching {
@@ -520,7 +597,7 @@ class FoodDataCentralClient internal constructor(
 
 /** Declaration order is the tie-break priority for equally relevant offline matches. */
 private enum class OfflineUsdaDatabase(val assetName: String, val label: String, val filter: FoodDataCentralClient.DatabaseSource) {
-    FOUNDATION("fdc_foundation_macros.tsv", "USDA Foundation (offline 2026-04)", FoodDataCentralClient.DatabaseSource.USDA_FOUNDATION),
+    FOUNDATION("fdc_foundation_macros.tsv", "USDA Foundation (offline 2026-10)", FoodDataCentralClient.DatabaseSource.USDA_FOUNDATION),
     SR_LEGACY("fdc_sr_legacy_macros.tsv", "SR Legacy (offline 2018-04)", FoodDataCentralClient.DatabaseSource.USDA_SR_LEGACY),
     FNDDS("fdc_fndds_macros.tsv", "USDA Survey (FNDDS) (offline 2021-2023, released 2024-10)", FoodDataCentralClient.DatabaseSource.USDA_FNDDS),
 }
@@ -536,8 +613,13 @@ private data class LocalFood(
 private data class ChinaFood(
     val reference: NutritionReference,
     val normalizedEnglishName: String,
+    val aliases: String,
 ) {
-    val features = FoodSearchMatching.prepareChineseFood(reference.description, normalizedEnglishName)
+    val primaryName = FoodSearchMatching.primaryChineseName(reference.description)
+    val features = FoodSearchMatching.prepareChineseFood(
+        if (aliases.isBlank()) reference.description else "${reference.description}［$aliases］",
+        normalizedEnglishName,
+    )
 }
 
 @Serializable

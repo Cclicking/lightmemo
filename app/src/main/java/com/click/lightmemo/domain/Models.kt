@@ -51,7 +51,10 @@ data class NutritionReference(
     val description: String,
     val dataType: String,
     val per100g: Nutrition,
-)
+) {
+    val isTfda: Boolean get() = dataType.startsWith("TFDA")
+    val hasChineseName: Boolean get() = isTfda || dataType.contains("中国")
+}
 
 @kotlinx.serialization.Serializable
 data class FoodComponent(
@@ -72,9 +75,10 @@ data class FoodComponent(
     val nutrition: Nutrition
         get() = nutritionReference?.per100g?.times(estimatedWeightG / 100.0) ?: Nutrition()
 
-    /** Check this portion's calories, recalculating after weight or reference changes. */
+    /** An AI estimate can fill in calories while database candidates still need review. */
     val needsCalorieConfirmation: Boolean
-        get() = nutrition.caloriesKcal > 800.0
+        get() = nutrition.caloriesKcal > 800.0 ||
+            (hasNutritionCandidates == true && nutritionReference?.dataType?.contains("AI估算") == true)
 
     val nutritionMin: Nutrition
         get() = nutritionReference?.per100g?.times(weightMinG / 100.0) ?: Nutrition()

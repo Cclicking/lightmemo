@@ -2,7 +2,7 @@
 
 拍照、描述或手动记录一餐，拆分食物组成、匹配营养数据库，追踪每日摄入与目标，也帮你决定下一餐吃什么。
 
-[更新日志](docs/CHANGELOG.md) · [离线营养数据库](docs/nutrition-databases.md) · [MCP 连接说明](docs/mcp-service.md)
+[更新日志](docs/CHANGELOG.md) · [离线营养数据库](docs/nutrition-databases.md) · [MCP 连接说明](docs/mcp-service.md) · [开源许可证](#开源许可证)
 
 ---
 
@@ -50,7 +50,7 @@
 
 ### 数据管理与诊断
 
-- **离线营养数据库**：内置 USDA SR Legacy、Foundation、FNDDS 与中国食物成分表，支持浏览、搜索和按数据源筛选；各数据库与可选在线 API 均可独立开关。
+- **离线营养数据库**：内置 USDA SR Legacy、Foundation、FNDDS、中国食物成分表与 TFDA 食品营养成分，支持浏览、搜索和按数据源筛选；各数据库与可选在线 API 均可独立开关。
 - **备份与导出**：支持完整备份和恢复；也可单独导出饮食记录与营养数据，便于交给 AI 分析。完整备份包含 API Key；食物数据导出不含配置、个人资料与照片。
 - **本地诊断**：关于 → 诊断信息，查看最近 30 天的识别成功率、耗时、匹配及推荐统计，支持 JSON 导出和清空。
 - **识别日志**：可手动开启日志模式，记录识别阶段与请求耗时，最多保留 300 条事件，支持导出与清空；不保存密钥、照片、食物名称或接口响应正文。详见 [识别日志说明](docs/recognition-log-mode.md)。
@@ -90,12 +90,13 @@ HyperOS 风格界面，基于 Miuix 与液态玻璃效果构建，可在个性�
 - **识别**：OpenAI 兼容 `chat/completions` Vision（菜品拆解、估重、审核）
 - **营养库**：
   - USDA FoodData Central SR Legacy 离线库（约 7,793 条，确定性计算）
-  - USDA Foundation 2026-04 离线库（367 条完整宏量）
+  - USDA Foundation 2026-10 v2 离线库（419 条完整宏量）
   - USDA FNDDS 2021–2023 离线库（2024-10 发布，5,431 条完整宏量）
   - 中国食物成分表第 6 版离线回退（约 1,635 条完整宏量）
-  - 三套 USDA 离线库联合检索，同分优先 Foundation → SR Legacy → FNDDS；另有可选 USDA 在线 API 和中国库回退
+  - TFDA 食品营养成分离线库（2026-10，2,160 条完整宏量），支持简繁体名称、俗名及英文检索
+  - 三套 USDA 离线库联合检索，同分优先 Foundation → SR Legacy → FNDDS。所有启用的离线库均未可靠匹配时才尝试可选 USDA 在线 API
   - 原名及中英文检索词共同召回；自动匹配校验食物身份、生熟和做法，FNDDS 配方含额外油脂或配料时需明确匹配
-  - 数据库页面可分别筛选三套 USDA 数据，数据管理中可独立开关各数据源；导入来源、校验和与复现命令见 [离线营养数据库](docs/nutrition-databases.md)
+  - 数据库页面可分别筛选五套离线数据，数据管理中可独立开关各数据源；导入来源、校验和与复现命令见 [离线营养数据库](docs/nutrition-databases.md)
 
 ### 模块结构
 
@@ -131,6 +132,10 @@ APK：`app/build/outputs/apk/debug/app-debug.apk`
 3. 后续可从推荐页右上角进入设置，调整目标、识别服务、数据源、外观与小组件。
 4. 可选填写 USDA FDC API Key；内置离线营养数据库无需此密钥。
 
+## 开源许可证
 
+Copyright © 2026 Clicking
 
-第三方许可与数据来源见 [`docs/THIRD-PARTY-NOTICES.md`](docs/THIRD-PARTY-NOTICES.md)。
+轻食记的项目代码采用 [GNU Affero General Public License v3.0](LICENSE)（`AGPL-3.0-only`，仅限第 3 版）。在应用的「关于 → 开源许可证」中可离线查看全文。
+
+第三方代码、依赖和营养数据各自适用原有授权条款，详见[第三方许可与来源说明](docs/THIRD-PARTY-NOTICES.md)。其中，中国食物成分回退库不在本项目的开源授权范围内，公开分发或商用前请先取得相应授权。

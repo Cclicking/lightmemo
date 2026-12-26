@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.rememberScrollState
@@ -31,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -79,6 +81,8 @@ import com.click.lightmemo.ui.utils.overScrollVertical
 import com.click.lightmemo.viewmodel.AppUpdateUiState
 import com.click.lightmemo.viewmodel.AppUpdateViewModel
 import com.click.lightmemo.viewmodel.SettingsViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -1051,6 +1055,7 @@ fun AboutScreen(
     val context = LocalContext.current
     val updateState by updateViewModel.uiState.collectAsState()
     var showUpdateDialog by remember { mutableStateOf(false) }
+    var showLicense by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(updateState.available) {
         showUpdateDialog = updateState.available != null
     }
@@ -1102,6 +1107,11 @@ fun AboutScreen(
                 name = "中国食物成分表",
                 author = "Sanotsu",
                 url = "https://github.com/Sanotsu/china-food-composition-data",
+            ),
+            Acknowledgement(
+                name = "TFDA 食品營養成分資料集",
+                author = "衛生福利部食品藥物管理署",
+                url = "https://data.gov.tw/dataset/8543",
             ),
             Acknowledgement(
                 name = "USDA FoodData Central",
@@ -1199,6 +1209,11 @@ fun AboutScreen(
                             },
                         )
                         StatusRow(
+                            title = "开源许可证",
+                            summary = "AGPL-3.0-only",
+                            onClick = { showLicense = true },
+                        )
+                        StatusRow(
                             title = "检查更新",
                             summary = when {
                                 updateState.checking -> "正在检查最新版本"
@@ -1293,6 +1308,39 @@ fun AboutScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    AnimatedOverlayDialog(
+        show = showLicense,
+        title = "开源许可证",
+        summary = "轻食记 · AGPL-3.0-only",
+        onDismissRequest = { showLicense = false },
+    ) {
+        val paragraphs by produceState(initialValue = emptyList<String>()) {
+            value = withContext(Dispatchers.IO) {
+                try {
+                    context.assets.open("LICENSE").bufferedReader().use { reader ->
+                        reader.readText().trim().split(Regex("\\r?\\n\\r?\\n"))
+                            .map { it.trim().replace(Regex("\\s+"), " ") }
+                    }
+                } catch (_: java.io.IOException) {
+                    listOf("无法读取许可证，请到 GitHub 仓库查看 LICENSE 文件。")
+                }
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().height(320.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(paragraphs) { paragraph ->
+                    Text(text = paragraph, style = MiuixTheme.textStyles.body2)
+                }
+            }
+            Button(onClick = { showLicense = false }, modifier = Modifier.fillMaxWidth()) {
+                Text("关闭")
             }
         }
     }

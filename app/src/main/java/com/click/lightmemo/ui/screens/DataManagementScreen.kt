@@ -158,9 +158,15 @@ fun DataManagementScreen(
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
                 BasicComponent(title = "USDA SR Legacy", summary = "本地 SR Legacy 宏量营养素库")
-                BasicComponent(title = "USDA Foundation", summary = "2026-04 基础食物离线库")
+                BasicComponent(title = "USDA Foundation", summary = "2026-10 基础食物离线库 · 419 条")
                 BasicComponent(title = "USDA FNDDS", summary = "2021–2023 食物与饮料离线库")
                 BasicComponent(title = "中国食物成分表", summary = "第 6 版离线库")
+                BasicComponent(
+                    title = "TFDA 食品营养成分 · 2,160 条",
+                    summary = "衛生福利部食品藥物管理署 2026 食品營養成分資料集（2026-10）\n" +
+                        "此開放資料依政府資料開放授權條款 (Open Government Data License) 進行公眾釋出，" +
+                        "使用者於遵守本條款各項規定之前提下，得利用之。\n政府資料開放授權條款：https://data.gov.tw/license",
+                )
                 BasicComponent(title = "USDA 在线 API", summary = "离线未命中时补充检索，需要 API Key")
             }
             Button(onClick = { showDatabaseDetails = false }, modifier = Modifier.fillMaxWidth()) { Text("完成") }
@@ -230,6 +236,12 @@ fun DataManagementScreen(
                         summary = if (offlineStatus?.chinaAvailable == false) "离线库不可用" else null,
                         checked = settings.nutritionDatabases.enabled(NutritionDatabase.CHINA),
                         onCheckedChange = { viewModel.setNutritionDatabase(NutritionDatabase.CHINA, it) },
+                    )
+                    SwitchPreference(
+                        title = "TFDA 食品营养成分",
+                        summary = if (offlineStatus?.tfdaAvailable == false) "离线库不可用" else "支持简繁体搜索",
+                        checked = settings.nutritionDatabases.enabled(NutritionDatabase.TFDA),
+                        onCheckedChange = { viewModel.setNutritionDatabase(NutritionDatabase.TFDA, it) },
                     )
                     SwitchPreference(
                         title = "USDA 在线 API",

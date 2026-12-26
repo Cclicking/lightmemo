@@ -112,7 +112,7 @@ fun DiagnosticsScreen(viewModel: DiagnosticsViewModel, contentPadding: PaddingVa
             DiagnosticSection("营养匹配") {
                 DiagnosticRow("USDA 离线", "${totals.usdaOfflineHits} 次")
                 DiagnosticRow("USDA 在线", "${totals.usdaOnlineHits} 次")
-                DiagnosticRow("中国食物成分表", "${totals.chinaDbHits} 次")
+                DiagnosticRow("中文离线库（含 TFDA）", "${totals.chinaDbHits} 次")
                 DiagnosticRow("AI 营养估算", "${totals.aiNutritionFallbackCount} 次")
                 DiagnosticRow("未匹配到营养", "${totals.missingNutritionCount} 次", "按实际自动匹配或单项查询统计，复用固定参考和浏览候选不重复计数")
             }

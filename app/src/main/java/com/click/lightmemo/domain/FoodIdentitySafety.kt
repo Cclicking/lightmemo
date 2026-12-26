@@ -16,6 +16,7 @@ internal object FoodIdentitySafety {
         "broccoli chinese" to "chinesebroccoli", "chinese broccoli" to "chinesebroccoli",
         "broccoli raab" to "broccoliraab", "broccoli rabe" to "broccoliraab",
         "rice noodle" to "ricenoodle", "ice cream" to "icecream",
+        "potato chips" to "potatochips", "potato chip" to "potatochips",
         "cherry tomato" to "tomato", "wood ear" to "woodear",
         "soy sauce" to "soysauce", "soy based sauce" to "soysauce",
         "soy milk" to "soymilk", "almond milk" to "almondmilk",
@@ -67,6 +68,11 @@ internal object FoodIdentitySafety {
 
     private fun identify(value: String): String? {
         if (value.any { it in '\u4e00'..'\u9fff' }) {
+            // These are complete product names. Removing 片 or flattening （干） changes the food.
+            when (value.trim()) {
+                "洋芋片", "薯片" -> return "potatochips"
+                "黑豆干", "黑豆乾" -> return "blackbeancurd"
+            }
             val name = value.replace(Regex("[（(].*?[）)]"), "").trim()
                 .replace(Regex("^(?:水煮|红烧|清蒸|熟|蒸|煮|炒|煎|烤)"), "")
                 .replace(Regex("(?:切片|切块|片|块|丁|丝|炖|炒)$"), "")
@@ -110,7 +116,8 @@ internal object FoodIdentitySafety {
 
     fun agrees(query: String, description: String): Boolean {
         val requested = identity(query) ?: return true
-        val actual = identity(description) ?: return description.any { it in '\u4e00'..'\u9fff' }
+        val actual = identity(description) ?: return requested != "potatochips" && requested != "blackbeancurd" &&
+            description.any { it in '\u4e00'..'\u9fff' }
         if (requested == "water" && (normalized(query).split(' ').filter(String::isNotBlank).toSet() - plainWaterWords).isEmpty() &&
             (normalized(description).split(' ').toSet() - plainWaterWords).isNotEmpty()) return false
         // A soy sauce is a sauce, but plain soy sauce must not become an arbitrary sauce.
