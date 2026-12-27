@@ -71,10 +71,10 @@ import com.kyant.backdrop.isRenderEffectSupported
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.basic.Close
 import top.yukonga.miuix.kmp.icon.basic.Search
-import top.yukonga.miuix.kmp.icon.os4.Link
-import top.yukonga.miuix.kmp.icon.os4.Pin
-import top.yukonga.miuix.kmp.icon.os4.Refresh
-import top.yukonga.miuix.kmp.icon.os4.Unpin
+import top.yukonga.miuix.kmp.icon.extended.Link
+import top.yukonga.miuix.kmp.icon.extended.Pin
+import top.yukonga.miuix.kmp.icon.extended.Refresh
+import top.yukonga.miuix.kmp.icon.extended.Unpin
 
 /**
  * Real Activity host for a settings page. The system window transition applies
@@ -323,7 +323,7 @@ class WebDavConnectionActivity : SecondarySettingsActivity() {
                 }
             },
             backdrop = backdrop,
-            icon = MiuixIcons.Os4.Link,
+            icon = MiuixIcons.Link,
             contentDescription = stringResource(R.string.webdav_test),
             backdropAlpha = backdropAlpha,
             shadowAlpha = shadowAlpha,
@@ -360,7 +360,7 @@ class WebDavRestoreActivity : SecondarySettingsActivity() {
         LiquidTopBarButton(
             onClick = webDavBackup::loadHistory,
             backdrop = backdrop,
-            icon = MiuixIcons.Os4.Refresh,
+            icon = MiuixIcons.Refresh,
             contentDescription = stringResource(R.string.webdav_refresh),
             backdropAlpha = backdropAlpha,
             shadowAlpha = shadowAlpha,
@@ -563,7 +563,7 @@ class EditFoodActivity : SecondarySettingsActivity() {
                     editVm.toggleDraftPreset()
                 },
                 backdrop = backdrop,
-                icon = if (pinned) MiuixIcons.Os4.Unpin else MiuixIcons.Os4.Pin,
+                icon = if (pinned) MiuixIcons.Unpin else MiuixIcons.Pin,
                 contentDescription = if (pinned) "取消预设" else "加入预设",
                 iconSize = 24.dp,
                 backdropAlpha = backdropAlpha,

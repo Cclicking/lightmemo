@@ -61,9 +61,9 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.os4.Download
-import top.yukonga.miuix.kmp.icon.os4.Settings
-import top.yukonga.miuix.kmp.icon.os4.UploadCloud
+import top.yukonga.miuix.kmp.icon.extended.Download
+import top.yukonga.miuix.kmp.icon.extended.Settings
+import top.yukonga.miuix.kmp.icon.extended.UploadCloud
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -113,19 +113,19 @@ internal fun WebDavBackupScreen(
                 Column {
                     PlanAction(
                         title = stringResource(R.string.webdav_backup_now),
-                        icon = MiuixIcons.Os4.UploadCloud,
+                        icon = MiuixIcons.UploadCloud,
                         enabled = enabled && connection != null,
                         onClick = backup::backup,
                     )
                     PlanAction(
                         title = stringResource(R.string.webdav_restore_from_backup),
-                        icon = MiuixIcons.Os4.Download,
+                        icon = MiuixIcons.Download,
                         enabled = enabled && preferences.connection != null,
                         onClick = onRestore,
                     )
                     PlanAction(
                         title = stringResource(R.string.webdav_settings),
-                        icon = MiuixIcons.Os4.Settings,
+                        icon = MiuixIcons.Settings,
                         enabled = enabled,
                         onClick = onSettings,
                     )

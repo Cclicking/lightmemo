@@ -9,16 +9,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -139,17 +138,17 @@ internal fun MealTagRow(
     onToggle: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    FlowRow(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+    Row(
+        modifier = modifier
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         DefaultMealTags.forEach { tag ->
             MealTagChip(
                 label = tag,
                 selected = tag in selectedTags,
                 onClick = { onToggle(tag) },
-                modifier = Modifier.widthIn(min = 54.dp),
+                modifier = Modifier.width(72.dp),
             )
         }
     }
@@ -180,7 +179,7 @@ internal fun MealTagChip(
             .clip(RoundedCornerShape(50))
             .background(bg)
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -224,7 +223,6 @@ internal fun MethodButton(
     enabled: Boolean,
     onClick: () -> Unit,
     highlightIcon: Boolean = false,
-    compact: Boolean = false,
 ) {
     val isLight = isLightTheme()
     val contentColor = if (enabled) {
@@ -241,7 +239,7 @@ internal fun MethodButton(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = if (compact) 48.dp else 56.dp)
+            .height(56.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(container)
             .clickable(enabled = enabled, onClick = onClick),

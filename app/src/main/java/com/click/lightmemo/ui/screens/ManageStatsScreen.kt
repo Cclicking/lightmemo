@@ -31,7 +31,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.os4.Menu
+import top.yukonga.miuix.kmp.icon.extended.More
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private data class StatsDrag(
@@ -185,7 +185,7 @@ private fun StatsManagementCard(card: StatsCard, modifier: Modifier = Modifier, 
         Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(card.title, modifier = Modifier.weight(1f), style = MiuixTheme.textStyles.headline1)
             Box(handleModifier.size(48.dp), contentAlignment = Alignment.Center) {
-                Icon(MiuixIcons.Os4.Menu, contentDescription = "拖动${card.title}", modifier = Modifier.size(24.dp),
+                Icon(MiuixIcons.More, contentDescription = "拖动${card.title}", modifier = Modifier.size(24.dp),
                     tint = MiuixTheme.colorScheme.onSurfaceVariantActions)
             }
         }

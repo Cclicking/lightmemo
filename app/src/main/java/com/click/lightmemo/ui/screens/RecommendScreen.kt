@@ -76,7 +76,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import com.click.lightmemo.ui.components.GlassTabs
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.os4.Ok
+import top.yukonga.miuix.kmp.icon.extended.Ok
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val DishCardWidth = 104.dp
@@ -560,7 +560,7 @@ private fun RecommendationCard(
                     verticalAlignment = Alignment.Top,
                 ) {
                     Icon(
-                        imageVector = MiuixIcons.Os4.Ok,
+                        imageVector = MiuixIcons.Ok,
                         contentDescription = null,
                         modifier = Modifier
                             .size(16.dp)

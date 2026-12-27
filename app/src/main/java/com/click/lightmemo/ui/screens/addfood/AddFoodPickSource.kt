@@ -38,11 +38,11 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.os4.AiScan
-import top.yukonga.miuix.kmp.icon.os4.Edit
-import top.yukonga.miuix.kmp.icon.os4.FavoritesFill
-import top.yukonga.miuix.kmp.icon.os4.Image
-import top.yukonga.miuix.kmp.icon.os4.Photos
+import top.yukonga.miuix.kmp.icon.extended.Scan
+import top.yukonga.miuix.kmp.icon.extended.Edit
+import top.yukonga.miuix.kmp.icon.extended.FavoritesFill
+import top.yukonga.miuix.kmp.icon.extended.Image
+import top.yukonga.miuix.kmp.icon.extended.Photos
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 
@@ -149,7 +149,7 @@ internal fun PickSourceContent(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("本餐说明", style = MiuixTheme.textStyles.body1, fontWeight = FontWeight.Medium)
-                    Spacer(Modifier.width(12.dp))
+                    Spacer(Modifier.width(32.dp))
                     MealTagRow(
                         selectedTags = selectedTags,
                         onToggle = onToggleTag,
@@ -196,7 +196,6 @@ internal fun PickSourceContent(
         // 分隔后的录入方式：与备注更贴近
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             MethodButton(
-                compact = true,
                 icon = {
                     Icon(
                         painter = painterResource(R.drawable.ic_camera_from_camera_svg),
@@ -209,22 +208,19 @@ internal fun PickSourceContent(
                 onClick = onCamera,
             )
             MethodButton(
-                compact = true,
-                icon = { Icon(MiuixIcons.Os4.Photos, contentDescription = null) },
+                icon = { Icon(MiuixIcons.Photos, contentDescription = null) },
                 label = "从相册选择",
                 enabled = configured && !recognizing,
                 onClick = onGallery,
             )
             MethodButton(
-                compact = true,
-                icon = { Icon(MiuixIcons.Os4.Edit, contentDescription = null) },
+                icon = { Icon(MiuixIcons.Edit, contentDescription = null) },
                 label = "文字录入",
                 enabled = !recognizing,
                 onClick = onManual,
             )
             MethodButton(
-                compact = true,
-                icon = { Icon(MiuixIcons.Os4.FavoritesFill, contentDescription = null) },
+                icon = { Icon(MiuixIcons.FavoritesFill, contentDescription = null) },
                 label = "预设",
                 enabled = !recognizing,
                 onClick = onPreset,
@@ -237,8 +233,7 @@ internal fun PickSourceContent(
             onRetry = onRetryRecognition,
         )
         MethodButton(
-            compact = true,
-            icon = { Icon(MiuixIcons.Os4.AiScan, contentDescription = null) },
+            icon = { Icon(MiuixIcons.Scan, contentDescription = null) },
             label = "智能识别",
             enabled = !recognizing,
             onClick = onFoodChat,

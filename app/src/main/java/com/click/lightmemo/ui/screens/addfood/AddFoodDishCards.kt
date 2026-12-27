@@ -62,7 +62,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.basic.ArrowRight
-import top.yukonga.miuix.kmp.icon.os4.Close
+import top.yukonga.miuix.kmp.icon.extended.Close
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private const val COMPONENT_EXPANSION_DURATION_MS = 200
@@ -151,7 +151,7 @@ internal fun DishResultCard(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Icon(
-                        MiuixIcons.Os4.Close,
+                        MiuixIcons.Close,
                         contentDescription = "移除菜品",
                         tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier
@@ -333,7 +333,7 @@ fun ComponentResultRow(
         )
 
         Icon(
-            MiuixIcons.Os4.Close,
+            MiuixIcons.Close,
             contentDescription = "移除",
             tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             modifier = Modifier

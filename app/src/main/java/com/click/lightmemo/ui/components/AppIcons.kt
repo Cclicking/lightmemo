@@ -35,14 +35,14 @@ import top.yukonga.miuix.kmp.icon.extended.Th7
 import top.yukonga.miuix.kmp.icon.extended.Th8
 import top.yukonga.miuix.kmp.icon.extended.Th9
 import top.yukonga.miuix.kmp.icon.extended.Years
-import top.yukonga.miuix.kmp.icon.os4.Settings
-import top.yukonga.miuix.kmp.icon.os4.Messages
+import top.yukonga.miuix.kmp.icon.extended.Settings
+import top.yukonga.miuix.kmp.icon.extended.Messages
 
 internal object AppIcons {
     val stats: ImageVector get() = MiuixIcons.Years
-    val assistant: ImageVector get() = MiuixIcons.Os4.Messages
+    val assistant: ImageVector get() = MiuixIcons.Messages
     val recommend: ImageVector get() = MiuixIcons.Album
-    val settings: ImageVector get() = MiuixIcons.Os4.Settings
+    val settings: ImageVector get() = MiuixIcons.Settings
 
     fun today(dayOfMonth: Int): ImageVector = todayIcons[dayOfMonth - 1]
 

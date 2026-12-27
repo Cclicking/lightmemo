@@ -79,7 +79,7 @@ import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.os4.Ok
+import top.yukonga.miuix.kmp.icon.extended.Ok
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -358,7 +358,7 @@ internal fun ChatBubble(
                                         if (!canConfirm) disabled()
                                     },
                                 ) {
-                                    Icon(MiuixIcons.Os4.Ok, contentDescription = null, modifier = Modifier.size(18.dp),
+                                    Icon(MiuixIcons.Ok, contentDescription = null, modifier = Modifier.size(18.dp),
                                         tint = if (canConfirm) MiuixTheme.colorScheme.primary
                                         else MiuixTheme.colorScheme.disabledOnSurface)
                                 }

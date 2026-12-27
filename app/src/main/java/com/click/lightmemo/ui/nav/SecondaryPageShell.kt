@@ -29,7 +29,7 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.os4.ChevronBackward
+import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -81,7 +81,7 @@ fun SecondaryPageShell(
                             LiquidTopBarButton(
                                 onClick = onBack,
                                 backdrop = liquidGlassBackdrop,
-                                icon = MiuixIcons.Os4.ChevronBackward,
+                                icon = MiuixIcons.ChevronBackward,
                                 contentDescription = "返回",
                                 iconSize = 25.dp,
                                 iconOffset = DpOffset(x = (-2).dp, y = 0.dp),

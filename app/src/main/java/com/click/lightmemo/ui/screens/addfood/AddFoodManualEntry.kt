@@ -33,7 +33,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.os4.Edit
+import top.yukonga.miuix.kmp.icon.extended.Edit
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -184,7 +184,7 @@ internal fun ManualEntryContent(
         }
 
         MethodButton(
-            icon = { Icon(MiuixIcons.Os4.Edit, contentDescription = null) },
+            icon = { Icon(MiuixIcons.Edit, contentDescription = null) },
             label = "手动录入",
             enabled = !recognizing,
             onClick = {

@@ -60,7 +60,7 @@
 
 以下是 `app` 的 release 运行时直接依赖及其主要传递依赖。除特别说明外，均为 Apache License 2.0：
 
-- [Miuix](https://github.com/compose-miuix-ui/miuix)：`miuix-ui-android`、`miuix-preference-android`、`miuix-icons-android`、`miuix-blur-android`、`miuix-glass-android`、`miuix-nav-android` `0.9.4-rclocal`。
+- [Miuix](https://github.com/compose-miuix-ui/miuix)：`miuix-ui-android`、`miuix-preference-android`、`miuix-icons-android`、`miuix-blur-android`、`miuix-glass-android`、`miuix-nav-android` `0.9.5-rc02`。
 - [AndroidX / Jetpack Compose](https://github.com/androidx/androidx)：Compose、Activity、Core、Lifecycle、Navigation、NavigationEvent、DataStore 等组件。
 - [Kotlin](https://github.com/JetBrains/kotlin)：Kotlin standard library `2.4.10`。
 - [kotlinx.coroutines](https://github.com/Kotlin/kotlinx.coroutines)：`1.10.2`。

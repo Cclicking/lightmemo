@@ -117,7 +117,7 @@ import com.click.lightmemo.viewmodel.StatsViewModel
 import com.click.lightmemo.viewmodel.TodayViewModel
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.blur.ProgressiveBlur
-import top.yukonga.miuix.kmp.blur.isRuntimeShaderSupported
+import com.kyant.backdrop.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.blur.layerBackdrop as miuixLayerBackdrop
 import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop as rememberMiuixLayerBackdrop
@@ -126,11 +126,11 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.isRenderEffectSupported
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.basic.Close
-import top.yukonga.miuix.kmp.icon.os4.ChevronBackward
-import top.yukonga.miuix.kmp.icon.os4.Delete
-import top.yukonga.miuix.kmp.icon.os4.GridView
-import top.yukonga.miuix.kmp.icon.os4.Import
-import top.yukonga.miuix.kmp.icon.os4.Months
+import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
+import top.yukonga.miuix.kmp.icon.extended.Delete
+import top.yukonga.miuix.kmp.icon.extended.GridView
+import top.yukonga.miuix.kmp.icon.extended.Import
+import top.yukonga.miuix.kmp.icon.extended.Months
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -459,7 +459,7 @@ fun FoodAppRoot() {
                                             }
                                         },
                                         backdrop = backdrop,
-                                        icon = MiuixIcons.Os4.Delete,
+                                        icon = MiuixIcons.Delete,
                                         contentDescription = "删除选中食物",
                                         backdropAlpha = glassAlpha,
                                         shadowAlpha = shadowAlpha,
@@ -480,7 +480,7 @@ fun FoodAppRoot() {
                                                 }
                                             },
                                             backdrop = backdrop,
-                                            icon = MiuixIcons.Os4.Import,
+                                            icon = MiuixIcons.Import,
                                             contentDescription = "再记一次",
                                             backdropAlpha = glassAlpha,
                                             shadowAlpha = shadowAlpha,
@@ -505,7 +505,7 @@ fun FoodAppRoot() {
                                     )
                                 },
                                 backdrop = backdrop,
-                                icon = MiuixIcons.Os4.GridView,
+                                icon = MiuixIcons.GridView,
                                 contentDescription = "管理食物卡片",
                                 backdropAlpha = glassAlpha,
                                 shadowAlpha = shadowAlpha,
@@ -513,7 +513,7 @@ fun FoodAppRoot() {
                             LiquidTopBarButton(
                                 onClick = { todayCalendarExpanded = !todayCalendarExpanded },
                                 backdrop = backdrop,
-                                icon = MiuixIcons.Os4.Months,
+                                icon = MiuixIcons.Months,
                                 contentDescription = if (todayCalendarExpanded) "收起月视图" else "展开月视图",
                                 backdropAlpha = glassAlpha,
                                 shadowAlpha = shadowAlpha,
@@ -524,7 +524,7 @@ fun FoodAppRoot() {
                             LiquidTopBarButton(
                                 onClick = { statsCalendarExpanded = !statsCalendarExpanded },
                                 backdrop = backdrop,
-                                icon = MiuixIcons.Os4.Months,
+                                icon = MiuixIcons.Months,
                                 contentDescription = if (statsCalendarExpanded) "收起月视图" else "展开月视图",
                                 backdropAlpha = glassAlpha,
                                 shadowAlpha = shadowAlpha,
@@ -752,7 +752,7 @@ fun FoodAppRoot() {
                                 icon = if (addState.step is AddStep.PickSource) {
                                     MiuixIcons.Basic.Close
                                 } else {
-                                    MiuixIcons.Os4.ChevronBackward
+                                    MiuixIcons.ChevronBackward
                                 },
                                 contentDescription = if (addState.step is AddStep.PickSource) {
                                     "关闭"

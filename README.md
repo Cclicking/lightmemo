@@ -83,7 +83,7 @@ HyperOS 风格界面，基于 Miuix 与液态玻璃效果构建，可在个性�
 ### 栈
 
 - **Kotlin** + **Jetpack Compose**（BOM 2025.10）+ **AGP 9** / JDK 21
-- **UI**：本地 `miuix-glass`（`top.yukonga.miuix.kmp:*-android:0.9.4-rclocal`）
+- **UI**：Maven Central `miuix-glass`（`top.yukonga.miuix.kmp:*-android:0.9.5-rc02`）
 - **持久化**：Room 饮食记录与本地学习数据 + DataStore 设置（兼容迁移旧版 JSON 日志）
 - **网络**：OkHttp + kotlinx.serialization
 - **图像**：Coil 3

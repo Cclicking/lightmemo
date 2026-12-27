@@ -26,7 +26,7 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.os4.Edit
+import top.yukonga.miuix.kmp.icon.extended.Edit
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
@@ -109,7 +109,7 @@ internal fun PresetListContent(
         // 列表末尾：添加预设（与外层录入方式按钮一致）
         item {
             MethodButton(
-                icon = { Icon(MiuixIcons.Os4.Edit, contentDescription = null) },
+                icon = { Icon(MiuixIcons.Edit, contentDescription = null) },
                 label = "添加预设食物",
                 enabled = true,
                 onClick = onCreate,

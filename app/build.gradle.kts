@@ -40,7 +40,7 @@ abstract class PrepareLicenseAssets : DefaultTask() {
 
 android {
     namespace = "com.click.lightmemo"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
 
     defaultConfig {
         applicationId = "com.click.lightmemo"
@@ -123,7 +123,7 @@ ksp {
 }
 
 dependencies {
-    val miuix = "0.9.4-rclocal"
+    val miuix = "0.9.5-rc02"
     implementation("top.yukonga.miuix.kmp:miuix-ui-android:$miuix")
     implementation("top.yukonga.miuix.kmp:miuix-preference-android:$miuix")
     implementation("top.yukonga.miuix.kmp:miuix-icons-android:$miuix")

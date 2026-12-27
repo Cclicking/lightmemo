@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.nativePaint
 import androidx.compose.ui.graphics.PaintingStyle
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
@@ -117,7 +118,7 @@ private class EdgeLightNode(
                 paint.color = color
                 paint.strokeWidth = strokeWidth
                 if (needsRecord || recordedBlurRadius != blurRadius) {
-                    paint.asFrameworkPaint().maskFilter = if (blurRadius > 0f) {
+                    paint.nativePaint.maskFilter = if (blurRadius > 0f) {
                         BlurMaskFilter(blurRadius, BlurMaskFilter.Blur.NORMAL)
                     } else {
                         null

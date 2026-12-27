@@ -42,7 +42,7 @@ import java.time.LocalDate
 import kotlinx.coroutines.flow.first
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.os4.Months
+import top.yukonga.miuix.kmp.icon.extended.Months
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -90,7 +90,7 @@ internal fun TargetPlanChatScreen(
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                             PlanNote(state.providerName)
                         }
-                        PlanIconButton(MiuixIcons.Os4.Months, "新计划范围", { keyboard?.hide(); onNew() },
+                        PlanIconButton(MiuixIcons.Months, "新计划范围", { keyboard?.hide(); onNew() },
                             enabled = !state.sending)
                     }
                 }
@@ -124,7 +124,7 @@ internal fun TargetPlanChatScreen(
                 )
                 if (question?.selectTrainingDays == true && available) {
                     PlanActionGroup {
-                        PlanAction("选择训练日", MiuixIcons.Os4.Months, { keyboard?.hide(); onTrainingDays() })
+                        PlanAction("选择训练日", MiuixIcons.Months, { keyboard?.hide(); onTrainingDays() })
                     }
                 }
             }

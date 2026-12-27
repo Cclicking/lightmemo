@@ -76,10 +76,10 @@ import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.os4.Add
-import top.yukonga.miuix.kmp.icon.os4.Back
-import top.yukonga.miuix.kmp.icon.os4.Info
-import top.yukonga.miuix.kmp.icon.os4.Ok
+import top.yukonga.miuix.kmp.icon.extended.Add
+import top.yukonga.miuix.kmp.icon.extended.Back
+import top.yukonga.miuix.kmp.icon.extended.Info
+import top.yukonga.miuix.kmp.icon.extended.Ok
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val DetailDateFormatter = DateTimeFormatter.ofPattern("M月d日", Locale.SIMPLIFIED_CHINESE)
@@ -916,11 +916,11 @@ private fun AdviceGlyphIcon(glyph: AdviceGlyph, color: Color) {
     }
     Icon(
         imageVector = when (glyph) {
-            AdviceGlyph.ADD -> MiuixIcons.Os4.Add
-            AdviceGlyph.UP, AdviceGlyph.DOWN -> MiuixIcons.Os4.Back
-            AdviceGlyph.ALERT -> MiuixIcons.Os4.Info
-            AdviceGlyph.CHECK -> MiuixIcons.Os4.Ok
-            AdviceGlyph.DOT -> MiuixIcons.Os4.Info
+            AdviceGlyph.ADD -> MiuixIcons.Add
+            AdviceGlyph.UP, AdviceGlyph.DOWN -> MiuixIcons.Back
+            AdviceGlyph.ALERT -> MiuixIcons.Info
+            AdviceGlyph.CHECK -> MiuixIcons.Ok
+            AdviceGlyph.DOT -> MiuixIcons.Info
         },
         contentDescription = null,
         modifier = Modifier.size(18.dp).rotate(rotation),

@@ -17,7 +17,7 @@ import com.click.lightmemo.ui.utils.overScrollVertical
 import com.click.lightmemo.viewmodel.DiagnosticsViewModel
 import top.yukonga.miuix.kmp.basic.*
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.os4.Delete
+import top.yukonga.miuix.kmp.icon.extended.Delete
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import java.util.Locale
@@ -145,7 +145,7 @@ fun DiagnosticsScreen(viewModel: DiagnosticsViewModel, contentPadding: PaddingVa
                 BasicComponent(title = "清空诊断统计", enabled = !state.busy,
                     endActions = {
                         IconButton(onClick = { showClear = true }, enabled = !state.busy, modifier = Modifier.size(48.dp)) {
-                            Icon(MiuixIcons.Os4.Delete, contentDescription = "清空诊断统计", modifier = Modifier.size(24.dp))
+                            Icon(MiuixIcons.Delete, contentDescription = "清空诊断统计", modifier = Modifier.size(24.dp))
                         }
                     })
             }
