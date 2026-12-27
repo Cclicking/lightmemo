@@ -37,7 +37,8 @@ internal fun AssistantScreen(
     thread: AssistantThread, food: AddFoodViewModel, plan: TargetPlanViewModel,
     settings: AppSettings, padding: PaddingValues,
     list: LazyListState, covered: Boolean, onDishes: () -> Unit, onDetail: (PlanPage) -> Unit, onFood: () -> Unit,
-    scene: Modifier = Modifier, inputBackdrop: com.kyant.backdrop.Backdrop? = null,
+    inputBackdrop: com.kyant.backdrop.Backdrop,
+    scene: Modifier = Modifier,
     headerScroll: NestedScrollConnection? = null,
 ) {
     val current = plan.chat.collectAsState().value
@@ -207,7 +208,7 @@ internal fun AssistantScreen(
             composerHeight = with(density) { it.height.toDp() }
         }) {
             AssistantComposer(
-                thread, configured && !locked, focus, inputBackdrop,
+                thread, configured && !locked, focus, inputBackdrop, imeVisible = ime > 0.dp,
                 onDishes = { dismissInput(); onDishes() },
                 onBrowse = { dismissInput(); CalorieTargetActivity.browse(context) },
                 onPlan = {

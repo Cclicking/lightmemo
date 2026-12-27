@@ -246,73 +246,95 @@ internal fun AssistantChatInput(
     glass: Boolean = false,
     onStop: (() -> Unit)? = null,
     animateAction: Boolean = false,
+    capsule: Boolean = false,
+    beforeSend: (@Composable () -> Unit)? = null,
 ) {
     val canSend = onStop == null && enabled && input.isNotBlank()
     val actionEnabled = canSend || onStop != null
-    TextField(
-        value = input,
-        onValueChange = onInputChange,
-        label = label,
-        useLabelAsPlaceholder = true,
-        enabled = enabled || onStop != null,
-        readOnly = onStop != null,
-        singleLine = false,
-        maxLines = 3,
-        colors = if (glass) top.yukonga.miuix.kmp.basic.TextFieldDefaults.textFieldColors(
-            backgroundColor = Color.Transparent, borderColor = Color.Transparent,
-        ) else sheetFieldColors(),
-        cornerRadius = if (floating) 24.dp else top.yukonga.miuix.kmp.basic.TextFieldDefaults.CornerRadius,
-        textStyle = if (floating) MiuixTheme.textStyles.main.withChatSpacing() else MiuixTheme.textStyles.main,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-        keyboardActions = KeyboardActions(onSend = { if (canSend) onSend() }),
-        trailingIcon = if (input.isBlank() && !floating && onStop == null) null else ({
-            val press = remember { MutableInteractionSource() }
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.padding(end = 6.dp, top = 4.dp, bottom = 4.dp)
-                    .size(48.dp).clickable(
-                        interactionSource = press, indication = null, enabled = actionEnabled,
-                        role = androidx.compose.ui.semantics.Role.Button, onClick = onStop ?: onSend,
-                    ).semantics {
-                        if (!actionEnabled) disabled()
-                        if (onStop != null) contentDescription = "停止生成"
-                    },
-            ) {
-                Box(
-                    modifier = Modifier.size(24.dp).fadeOnPress(press).background(
-                        color = if (canSend) MiuixTheme.colorScheme.primary
-                            else MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.3f),
-                        shape = CircleShape,
-                    ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    @Composable
-                    fun actionIcon(stopping: Boolean) {
-                        if (stopping) {
-                            Box(Modifier.size(9.dp).background(
-                                MiuixTheme.colorScheme.onSurfaceVariantSummary, RoundedCornerShape(2.dp),
-                            ))
-                        } else {
-                            Icon(painter = painterResource(R.drawable.ic_chat_send),
-                                contentDescription = "发送", tint = MiuixTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(14.dp))
+    val inputStyle = when {
+        capsule -> MiuixTheme.textStyles.main.copy(fontSize = 15.5.sp, lineHeight = 22.sp).withChatSpacing()
+        floating -> MiuixTheme.textStyles.main.withChatSpacing()
+        else -> MiuixTheme.textStyles.main
+    }
+    Box {
+        TextField(
+            value = input,
+            onValueChange = onInputChange,
+            label = if (capsule) "" else label,
+            useLabelAsPlaceholder = true,
+            enabled = enabled || onStop != null,
+            readOnly = onStop != null,
+            singleLine = false,
+            maxLines = 3,
+            insideMargin = if (capsule) androidx.compose.ui.unit.DpSize(16.dp, 8.dp) else top.yukonga.miuix.kmp.basic.TextFieldDefaults.InsideMargin,
+            colors = if (glass) top.yukonga.miuix.kmp.basic.TextFieldDefaults.textFieldColors(
+                backgroundColor = Color.Transparent, borderColor = Color.Transparent,
+            ) else sheetFieldColors(),
+            cornerRadius = if (capsule) 32.dp else if (floating) 24.dp else top.yukonga.miuix.kmp.basic.TextFieldDefaults.CornerRadius,
+            textStyle = inputStyle,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+            keyboardActions = KeyboardActions(onSend = { if (canSend) onSend() }),
+            trailingIcon = if (input.isBlank() && !floating && onStop == null) null else ({
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    beforeSend?.invoke()
+                    val press = remember { MutableInteractionSource() }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(if (capsule) PaddingValues() else PaddingValues(end = 6.dp, top = 4.dp, bottom = 4.dp))
+                            .size(48.dp).clickable(
+                                interactionSource = press, indication = null, enabled = actionEnabled,
+                                role = androidx.compose.ui.semantics.Role.Button, onClick = onStop ?: onSend,
+                            ).semantics {
+                                if (!actionEnabled) disabled()
+                                if (onStop != null) contentDescription = "停止生成"
+                            },
+                    ) {
+                        Box(
+                            modifier = Modifier.size(24.dp).fadeOnPress(press).background(
+                                color = if (canSend) MiuixTheme.colorScheme.primary
+                                    else MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.3f),
+                                shape = CircleShape,
+                            ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            @Composable
+                            fun actionIcon(stopping: Boolean) {
+                                if (stopping) {
+                                    Box(Modifier.size(9.dp).background(
+                                        MiuixTheme.colorScheme.onSurfaceVariantSummary, RoundedCornerShape(2.dp),
+                                    ))
+                                } else {
+                                    Icon(painter = painterResource(R.drawable.ic_chat_send),
+                                        contentDescription = "发送", tint = MiuixTheme.colorScheme.onPrimary,
+                                        modifier = Modifier.size(14.dp))
+                                }
+                            }
+                            if (animateAction) {
+                                AnimatedContent(
+                                    targetState = onStop != null,
+                                    transitionSpec = {
+                                        (scaleIn(tween(160)) + fadeIn(tween(160))) togetherWith
+                                            (scaleOut(tween(160)) + fadeOut(tween(160)))
+                                    },
+                                    contentAlignment = Alignment.Center, label = "sendOrStop",
+                                ) { actionIcon(it) }
+                            } else actionIcon(onStop != null)
                         }
                     }
-                    if (animateAction) {
-                        AnimatedContent(
-                            targetState = onStop != null,
-                            transitionSpec = {
-                                (scaleIn(tween(160)) + fadeIn(tween(160))) togetherWith
-                                    (scaleOut(tween(160)) + fadeOut(tween(160)))
-                            },
-                            contentAlignment = Alignment.Center, label = "sendOrStop",
-                        ) { actionIcon(it) }
-                    } else actionIcon(onStop != null)
                 }
-            }
-        }),
-        modifier = modifier.fillMaxWidth(),
-    )
+            }),
+            modifier = modifier.fillMaxWidth(),
+        )
+        // Miuix renders its built-in label at a fixed size independent of textStyle.
+        if (capsule && input.isEmpty()) {
+            Text(
+                label, style = inputStyle, color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.align(Alignment.CenterStart)
+                    .padding(start = 16.dp, end = if (beforeSend == null) 52.dp else 96.dp),
+            )
+        }
+    }
 }
 
 @Composable

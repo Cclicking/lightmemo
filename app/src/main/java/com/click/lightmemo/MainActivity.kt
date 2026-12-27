@@ -1,6 +1,7 @@
 package com.click.lightmemo
 
 import com.click.lightmemo.ui.components.AppSymbols
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -256,7 +257,7 @@ class MainActivity : ComponentActivity() {
 private enum class AppTab(val title: String) {
     TODAY("今日"),
     STATS("统计"),
-    ASSISTANT("助手"),
+    ASSISTANT("饮食助手"),
 }
 
 
@@ -642,7 +643,10 @@ fun FoodAppRoot() {
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
                     topBar = { key(selectedTab) { MainTopBar() } },
-                    bottomBar = { MainBottomBar() },
+                    bottomBar = {
+                        if (selectedTab != 2 || androidx.compose.foundation.layout.WindowInsets.ime
+                                .asPaddingValues().calculateBottomPadding() == 0.dp) MainBottomBar()
+                    },
                     content = { padding ->
                         Box(modifier = Modifier.fillMaxSize()) {
                             GlassContentBox {
@@ -688,8 +692,8 @@ fun FoodAppRoot() {
                                     )
                                     else -> AssistantScreen(
                                         thread, addVm, planVm, appSettings, padding,
-                                        list = assistantList, covered = showAdd, scene = scene,
-                                        inputBackdrop = backdrop, headerScroll = scrollBehavior.nestedScrollConnection,
+                                        list = assistantList, covered = showAdd, scene = scene, inputBackdrop = backdrop,
+                                        headerScroll = scrollBehavior.nestedScrollConnection,
                                         onDishes = { session.openAssistantPage(context, null) },
                                         onDetail = { session.openAssistantPage(context, it) },
                                         onFood = { showAdd = true },

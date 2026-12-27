@@ -52,7 +52,7 @@ fun LiquidAddButton(
     if (backdrop == null) {
         Box(
             modifier = modifier
-                .size(56.dp)
+                .size(NavigationAddSize)
                 .background(MiuixTheme.colorScheme.primary, CircleShape)
                 .clickable(
                     interactionSource = null,
@@ -81,7 +81,7 @@ fun LiquidAddButton(
 
     Box(
         modifier = modifier
-            .size(56.dp)
+            .size(NavigationAddSize)
             .zIndex(1f)
             // Tap handling first so drawBackdrop / highlight never steal the click.
             .pointerInput(click) {

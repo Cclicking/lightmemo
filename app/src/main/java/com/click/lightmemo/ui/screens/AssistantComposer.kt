@@ -1,96 +1,205 @@
 package com.click.lightmemo.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.rotate
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.shape.RoundedCornerShape
-import com.click.lightmemo.ui.components.navigationGlass
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.click.lightmemo.ui.components.AppSymbols
+import com.click.lightmemo.ui.components.navigationGlass
+import com.kyant.backdrop.Backdrop
+import com.kyant.capsule.ContinuousCapsule
+import com.click.lightmemo.ui.components.NavigationAddSize
+import com.click.lightmemo.ui.components.NavigationGap
+import com.click.lightmemo.ui.components.NavigationTabFraction
+import java.time.LocalTime
+import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 internal fun AssistantWelcome(enabled: Boolean, onExample: (String) -> Unit) {
+    val hour by produceState(LocalTime.now().hour) {
+        while (true) {
+            value = LocalTime.now().hour
+            delay(60_000)
+        }
+    }
+    val greeting = when (hour) {
+        in 5..10 -> "早上好"
+        in 11..13 -> "中午好"
+        in 14..17 -> "下午好"
+        else -> "晚上好"
+    }
+    val colors = MiuixTheme.colorScheme
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp, 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Column(Modifier.widthIn(max = 416.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("今天想怎么吃？", style = MiuixTheme.textStyles.title2)
-            Text("我可以帮你记录饮食、制定饮食计划", style = MiuixTheme.textStyles.body1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+        val width = Modifier.widthIn(max = 416.dp).fillMaxWidth()
+        Column(width.padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Canvas(Modifier.padding(bottom = 6.dp).size(36.dp)) {
+                val r = size.minDimension / 2
+                val star = Path().apply {
+                    moveTo(r, 0f)
+                    quadraticTo(r * 1.12f, r * 0.88f, 2 * r, r)
+                    quadraticTo(r * 1.12f, r * 1.12f, r, 2 * r)
+                    quadraticTo(r * 0.88f, r * 1.12f, 0f, r)
+                    quadraticTo(r * 0.88f, r * 0.88f, r, 0f)
+                    close()
+                }
+                drawPath(star, Brush.linearGradient(listOf(Color(0xFF72D9FF), Color(0xFF3968FF))))
+            }
+            Text("$greeting，今天吃了什么？", style = MiuixTheme.textStyles.title2, fontSize = 26.sp)
+            Text("记录饮食、分析营养，或一起规划下一餐。", fontSize = 14.sp,
+                color = colors.onSurfaceVariantSummary)
         }
-        Spacer(Modifier.height(24.dp))
-        listOf("早餐吃了两个鸡蛋和牛奶", "帮我制定一周减脂计划").forEach { example ->
-            Button(
-                onClick = { onExample(example) }, enabled = enabled,
-                modifier = Modifier.widthIn(max = 416.dp).fillMaxWidth(),
-                minHeight = 52.dp, cornerRadius = 18.dp,
-                insideMargin = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+        @Composable
+        fun Example(example: String, icon: ImageVector, tint: Color) {
+            val interaction = remember { MutableInteractionSource() }
+            val pressed by interaction.collectIsPressedAsState()
+            Row(
+                width.heightIn(min = 52.dp)
+                    .background(if (pressed) colors.onSurface.copy(alpha = 0.08f) else Color.Transparent, RoundedCornerShape(14.dp))
+                    .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = Role.Button) {
+                        onExample(example)
+                    }.padding(horizontal = 4.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(example, style = MiuixTheme.textStyles.body1, modifier = Modifier.weight(1f))
-                    Icon(AppSymbols.ChevronForward, contentDescription = null, modifier = Modifier.size(18.dp),
-                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                Icon(icon, null, Modifier.size(20.dp), tint = tint)
+                Text(example, fontSize = 15.sp, modifier = Modifier.weight(1f),
+                    color = colors.onSurface.copy(alpha = if (enabled) 0.84f else 0.42f))
+                val arrow = colors.onSurfaceVariantSummary.copy(alpha = 0.75f)
+                Canvas(Modifier.size(16.dp)) {
+                    val u = size.width / 16
+                    val end = Offset(13 * u, 3 * u)
+                    for (start in listOf(Offset(3 * u, 13 * u), Offset(4 * u, 3 * u), Offset(13 * u, 12 * u))) {
+                        drawLine(arrow, start, end, 1.5.dp.toPx(), StrokeCap.Round)
+                    }
                 }
             }
-            Spacer(Modifier.height(10.dp))
         }
+        Example("帮我记录今天的早餐", AppSymbols.Notes, Color(0xFFE7A448))
+        Example("制定一周减脂计划", AppSymbols.Months, Color(0xFF42B79A))
+        Example("今晚吃点什么好？", AppSymbols.Messages, colors.primary)
     }
 }
 
 @Composable
 internal fun AssistantComposer(
-    thread: AssistantThread, enabled: Boolean, focus: FocusRequester, backdrop: com.kyant.backdrop.Backdrop?,
+    thread: AssistantThread, enabled: Boolean, focus: FocusRequester, backdrop: Backdrop, imeVisible: Boolean,
     onDishes: () -> Unit, onBrowse: () -> Unit, onPlan: () -> Unit,
     onSend: () -> Unit, onStop: (() -> Unit)?,
 ) {
-    Column(Modifier.fillMaxWidth().padding(16.dp, 8.dp)) {
-        AnimatedVisibility(
-            visible = thread.turns.isEmpty(),
-            exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom),
-        ) {
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                @Composable
-                fun Shortcut(label: String, active: Boolean = true, action: () -> Unit) {
-                    Button(onClick = action, enabled = active, minWidth = 56.dp, minHeight = 42.dp,
-                        cornerRadius = 21.dp, insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
-                        Text(label, style = MiuixTheme.textStyles.body2)
-                    }
-                }
-                Shortcut("吃什么", action = onDishes)
-                Shortcut("计划浏览", action = onBrowse)
-                Shortcut("制定计划", enabled, onPlan)
-            }
-        }
-        AssistantChatInput(
-            thread.input, when {
-                thread.pendingDates != null -> "输入目标、日期或回复…"
-                thread.planning -> "回复助手…"
-                else -> "输入消息…"
-            },
-            enabled = enabled, onInputChange = { thread.input = it },
-            onSend = onSend, floating = true, glass = backdrop != null,
-            modifier = Modifier.focusRequester(focus).then(
-                if (backdrop != null) Modifier.navigationGlass(backdrop, RoundedCornerShape(24.dp)) else Modifier,
-            ),
-            onStop = onStop, animateAction = true,
+    var focused by remember { mutableStateOf(false) }
+    var menuOpen by remember(thread.id) { mutableStateOf(false) }
+    val showShortcuts = thread.turns.isEmpty() && onStop == null
+    val manager = LocalFocusManager.current
+    LaunchedEffect(imeVisible) {
+        if (!imeVisible && focused) manager.clearFocus()
+    }
+    LaunchedEffect(showShortcuts) {
+        if (!showShortcuts) menuOpen = false
+    }
+    BackHandler(menuOpen) { menuOpen = false }
+    val rotation by animateFloatAsState(if (menuOpen) 45f else 0f, tween(200), label = "shortcutToggle")
+    val tint = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = if (imeVisible) 8.dp else 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        val restingWidth = maxWidth * NavigationTabFraction + NavigationGap + NavigationAddSize
+        val expandedWidth = maxWidth - 32.dp
+        val width by animateDpAsState(
+            if (focused || imeVisible || menuOpen) expandedWidth else minOf(restingWidth, expandedWidth),
+            tween(200), label = "assistantComposerWidth",
         )
+        Column(Modifier.width(width)) {
+            AnimatedVisibility(
+                visible = showShortcuts && menuOpen,
+                enter = fadeIn(tween(200)) + expandVertically(tween(200), expandFrom = Alignment.Bottom),
+                exit = fadeOut(tween(150)) + shrinkVertically(tween(200), shrinkTowards = Alignment.Bottom),
+            ) {
+                Row(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+                    @Composable
+                    fun Shortcut(label: String, icon: ImageVector, active: Boolean = true, action: () -> Unit) {
+                        val color = if (active) tint else tint.copy(alpha = 0.35f)
+                        Row(
+                            Modifier.weight(1f).heightIn(min = 48.dp).clickable(enabled = active) {
+                                menuOpen = false
+                                action()
+                            },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                        ) {
+                            Icon(icon, null, Modifier.size(16.dp), tint = color)
+                            Text(label, fontSize = 14.sp, color = color)
+                        }
+                    }
+                    Shortcut("吃什么", AppSymbols.AiScan, action = onDishes)
+                    Shortcut("我的计划", AppSymbols.Months, action = onBrowse)
+                    Shortcut("制定计划", AppSymbols.Edit, enabled, onPlan)
+                }
+            }
+            AssistantChatInput(
+                thread.input, when {
+                    thread.pendingDates != null -> "输入目标、日期或回复…"
+                    thread.planning -> "回复助手…"
+                    else -> "记录饮食，安排下一餐"
+                },
+                enabled = enabled, onInputChange = { thread.input = it },
+                onSend = onSend, floating = true, capsule = true, glass = true,
+                modifier = Modifier.onFocusChanged {
+                    focused = it.isFocused
+                    if (focused) menuOpen = false
+                }.focusRequester(focus).navigationGlass(backdrop, ContinuousCapsule()),
+                beforeSend = if (!showShortcuts) null else ({
+                    Box(
+                        Modifier.size(44.dp).clickable {
+                            manager.clearFocus()
+                            menuOpen = !menuOpen
+                        },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(AppSymbols.Add, if (menuOpen) "收起快捷菜单" else "展开快捷菜单",
+                            Modifier.size(21.dp).rotate(rotation), tint = tint)
+                    }
+                }),
+                onStop = onStop, animateAction = true,
+            )
+        }
     }
 }

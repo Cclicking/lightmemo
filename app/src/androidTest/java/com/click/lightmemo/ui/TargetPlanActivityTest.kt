@@ -84,7 +84,7 @@ class TargetPlanActivityTest {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         try {
             tap(waitForText("助手").bounds())
-            waitForText("今天想怎么吃？")
+            waitForGreeting()
             repeat(2) {
                 click("对话菜单")
                 click("长对话测试")
@@ -95,7 +95,7 @@ class TargetPlanActivityTest {
                 waitForText("历史消息60")
                 click("对话菜单")
                 click("新对话")
-                waitForText("今天想怎么吃？")
+                waitForGreeting()
             }
         } finally {
             instrumentation.runOnMainSync { activity.finishAndRemoveTask() }
@@ -118,13 +118,13 @@ class TargetPlanActivityTest {
             val menu = waitForText("对话菜单").bounds()
             waitFor("切换后助手保持小标题") {
                 nodes(automation.rootInActiveWindow).firstOrNull {
-                    it.matches("助手") && it.bounds().centerY() in menu.top..menu.bottom
+                    it.matches("饮食助手") && it.bounds().centerY() in menu.top..menu.bottom
                 }
             }
         }
         try {
             tab("助手")
-            val label = waitForText("今天想怎么吃？").bounds()
+            val label = waitForGreeting().bounds()
             fun swipeUp(x: Float, y: Float, distance: Float) {
                 val down = SystemClock.uptimeMillis()
                 for (step in 0..12) {
@@ -185,21 +185,32 @@ class TargetPlanActivityTest {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             try {
                 tap(waitForText("助手").bounds())
-                val example = "早餐吃了两个鸡蛋和牛奶"
-                val heading = waitForText("今天想怎么吃？").bounds()
+                val example = "帮我记录今天的早餐"
+                val heading = waitForGreeting().bounds()
                 waitFor("助手大标题位于菜单下方") {
                     val menuBottom = waitForText("对话菜单").bounds().bottom
                     nodes(automation.rootInActiveWindow).firstOrNull {
-                        it.matches("助手") && it.bounds().top >= menuBottom && it.bounds().bottom < heading.top
+                        it.matches("饮食助手") && it.bounds().top >= menuBottom && it.bounds().bottom < heading.top
                     }
                 }
-                val subtitle = waitForText("我可以帮你记录饮食、制定饮食计划").bounds()
+                val subtitle = waitForText("记录饮食、分析营养，或一起规划下一餐。").bounds()
                 assertEquals(heading.left, subtitle.left)
                 val exampleButton = requireNotNull(clickable(waitForText(example)))
                 assertEquals(exampleButton.bounds().left, heading.left)
+                val initialWidth = waitFor("输入框") { editable() }.bounds().width()
+                click("展开快捷菜单")
+                waitForText("吃什么")
+                waitFor("展开输入框") { editable()?.takeIf { it.bounds().width() > initialWidth } }
+                tap(requireNotNull(editable()).bounds())
+                waitFor("点击输入框隐藏快捷按钮") {
+                    true.takeIf { nodes(automation.rootInActiveWindow).none { it.matches("吃什么") } }
+                }
+                goBack()
+                waitFor("收起输入框") { editable()?.takeIf { it.bounds().width() == initialWidth } }
                 click(example)
                 waitFor("输入示例") { editable()?.takeIf { it.text?.toString() == example } }
                 repeat(2) { index ->
+                    click("展开快捷菜单")
                     click("吃什么")
                     waitForText("抽选菜品")
                     assertFalse(nodes(automation.rootInActiveWindow).any { it.matches("助手") })
@@ -215,10 +226,11 @@ class TargetPlanActivityTest {
                 click("对话菜单")
                 click("新对话")
                 waitFor<AccessibilityNodeInfo>("清空草稿") { editable()?.takeIf { it.text.isNullOrEmpty() } }
+                click("展开快捷菜单")
                 click("制定计划")
                 waitForText("输入目标、日期或回复…")
                 waitFor("对话隐藏快捷入口") {
-                    true.takeIf { nodes(automation.rootInActiveWindow).none { it.matches("计划浏览") || it.matches("吃什么") } }
+                    true.takeIf { nodes(automation.rootInActiveWindow).none { it.matches("我的计划") || it.matches("吃什么") } }
                 }
                 assertFalse(nodes(automation.rootInActiveWindow).any { it.matches("开始日期") })
                 Unit
@@ -304,7 +316,8 @@ class TargetPlanActivityTest {
                         }
                         AssistantScreen(thread, viewModel(), viewModel(), settings,
                             PaddingValues(vertical = 48.dp), rememberLazyListState(), covered = false,
-                            onDishes = {}, onDetail = {}, onFood = {})
+                            onDishes = {}, onDetail = {}, onFood = {},
+                            inputBackdrop = com.kyant.backdrop.backdrops.rememberLayerBackdrop())
                     }
                 }
             }
@@ -341,7 +354,7 @@ class TargetPlanActivityTest {
         }.build()
         val client = FoodRecognitionClient(httpClient = http)
         val settings = AppSettings(apiPresets = listOf(ApiPreset(apiKey = "test", baseUrl = "https://example.test")))
-        val example = "早餐吃了两个鸡蛋和牛奶"
+        val example = "帮我记录今天的早餐"
         val output = pipe.sink.buffer()
         fun emit(text: String) {
             output.writeUtf8("data: {\"choices\":[{\"delta\":{\"content\":${JSONObject.quote(text)}}}]}\n\n").flush()
@@ -355,7 +368,8 @@ class TargetPlanActivityTest {
                         }
                         AssistantScreen(thread, viewModel(), viewModel(), settings,
                             PaddingValues(vertical = 48.dp), rememberLazyListState(), covered = false,
-                            onDishes = {}, onDetail = {}, onFood = {})
+                            onDishes = {}, onDetail = {}, onFood = {},
+                            inputBackdrop = com.kyant.backdrop.backdrops.rememberLayerBackdrop())
                     }
                 }
             }
@@ -690,6 +704,12 @@ class TargetPlanActivityTest {
     private fun clickable(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
         if (node == null) return null
         return if (node.isClickable && node.isEnabled) node else clickable(node.parent)
+    }
+
+    private fun waitForGreeting() = waitFor("助手问候语") {
+        nodes(automation.rootInActiveWindow).firstOrNull {
+            it.isVisibleToUser && it.text?.toString()?.endsWith("好，今天吃了什么？") == true
+        }
     }
 
     private fun waitForText(text: String) = waitFor(text) {

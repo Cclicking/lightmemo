@@ -84,7 +84,7 @@ internal fun ScheduleBottomBar(
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(NavigationGap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             LiquidBottomTabs(
@@ -93,7 +93,7 @@ internal fun ScheduleBottomBar(
                 backdrop = liquidGlassBackdrop,
                 tabsCount = 3,
                 modifier = Modifier
-                    .fillMaxWidth(0.63f)
+                    .fillMaxWidth(NavigationTabFraction)
                     .height(56.dp),
             ) {
                 LiquidBottomTab({ onSelect(0) }) {
@@ -128,3 +128,7 @@ internal fun ScheduleBottomBar(
         }
     }
 }
+
+internal const val NavigationTabFraction = 0.63f
+internal val NavigationGap = 12.dp
+internal val NavigationAddSize = 56.dp
