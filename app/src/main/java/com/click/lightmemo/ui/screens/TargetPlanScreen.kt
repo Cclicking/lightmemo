@@ -308,34 +308,10 @@ private fun TargetPlanPreview(
     val manualDates = proposed.keys.filterTo(mutableSetOf()) { existing[it]?.manuallyEdited == true }
     val enable = schedule.activation.isEmpty()
     val paused = schedule.activationForDate(today.toEpochDay())?.value == false
-    val newCount = proposed.keys.count { it !in existing }
-    val retained = proposed.keys.count { existing[it]?.manuallyEdited == true && it !in manualOverrides }
-    val overwriteCount = proposed.size - newCount - retained
-    fun changeLabel(epoch: Long): String = when {
-        existing[epoch] == null -> "新增"
-        existing[epoch]?.manuallyEdited != true -> "覆盖"
-        epoch in manualOverrides -> "覆盖手动安排"
-        else -> "保留手动安排"
-    }
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = if (showRange) 12.dp else 0.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(draft.range.start.shortRange(draft.range.end), style = MiuixTheme.textStyles.subtitle,
-            modifier = Modifier.weight(1f))
-        if (!showRange || overwriteCount > 0 || retained > 0) {
-            PlanNote(listOfNotNull(
-                "新增 $newCount".takeIf { newCount > 0 },
-                "覆盖 $overwriteCount".takeIf { overwriteCount > 0 },
-                "保留手动 $retained".takeIf { retained > 0 },
-            ).joinToString(" · "))
-        }
-    }
     TargetCalendar(LocalDate.ofEpochDay(proposed.keys.min()), selected, CalendarDayMarks(
         marks = proposed.mapValues { (epoch, day) ->
             val preserved = existing[epoch]?.takeIf { it.manuallyEdited && epoch !in manualOverrides }
-            "${changeLabel(epoch)} · ${preserved?.day?.label ?: day.label}"
+            preserved?.day?.label ?: day.label
         },
         selectableDates = draft.range.days,
         outlinedDates = manualDates,
@@ -352,11 +328,7 @@ private fun TargetPlanPreview(
     val shown = if (keepManual) previous.day else proposedDay
     PlanCard {
         Text(LocalDate.ofEpochDay(selected).shortDate(), style = MiuixTheme.textStyles.subtitle)
-        PlanNote(when {
-            proposedDay == null -> "保留原有安排"
-            showRange && previous == null -> proposedDay.label
-            else -> "${shown?.label} · ${changeLabel(selected)}"
-        })
+        shown?.let { PlanNote(it.label) }
         DailyTargetFields(shown?.targets ?: settings.targetsForDate(selected))
         if (conflict) {
             val alternative = if (keepManual) proposedDay else previous.day

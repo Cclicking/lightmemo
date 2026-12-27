@@ -193,6 +193,13 @@ internal fun TargetCalendar(
         anchorDay = moved.toEpochDay().coerceIn(bounds)
     }
     Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(top = 6.dp, bottom = 8.dp)) {
+        if (marks.selectableDates != null) {
+            Text(
+                LocalDate.ofEpochDay(bounds.first).shortRange(LocalDate.ofEpochDay(bounds.last)),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                style = MiuixTheme.textStyles.subtitle,
+            )
+        }
         @Composable
         fun Weekdays() {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {

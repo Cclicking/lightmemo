@@ -183,10 +183,6 @@ internal fun TrainingDatesScreen(
     val range = state.context.range
     var selected by rememberSaveable { mutableStateOf(state.trainingDays.toLongArray()) }
     PlanPageContent(padding, scroll, list) {
-        if (showRange) {
-            Text(range.start.shortRange(range.end), modifier = Modifier.padding(start = 12.dp),
-                style = MiuixTheme.textStyles.subtitle)
-        }
         TargetCalendar(range.start, null, CalendarDayMarks(
             selected.associateWith { "训练日" }, selectableDates = range.days, selectMarkedDates = true,
             kinds = selected.associateWith { PlanCalendarDayKind.Training },
