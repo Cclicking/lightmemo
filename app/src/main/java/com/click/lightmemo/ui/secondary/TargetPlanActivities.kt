@@ -1,6 +1,10 @@
 package com.click.lightmemo.ui.secondary
 
 import android.app.Application
+import android.content.Context
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.click.lightmemo.ui.screens.RecommendScreen
+import com.click.lightmemo.viewmodel.StatsViewModel
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.viewModels
@@ -35,6 +39,23 @@ private const val ExtraFromChat = "targetPlanFromChat"
 // The daily-goals activity owns the conversation while each detail page has its own window.
 internal class TargetPlanSessionOwner(app: Application, private val state: SavedStateHandle) : AndroidViewModel(app) {
     val id: String = state.get<String>(ExtraSession) ?: UUID.randomUUID().toString().also { state[ExtraSession] = it }
+    private val models by lazy {
+        val app = getApplication<FoodApp>()
+        ViewModelProvider.create(app.targetPlanSessions.getOrPut(id) { ViewModelStore() },
+            ViewModelProvider.AndroidViewModelFactory.getInstance(app))
+    }
+    val assistantPlan get() = models[TargetPlanViewModel::class]
+    val stats get() = models[StatsViewModel::class]
+
+    fun openAssistantPage(context: Context, page: PlanPage?) {
+        val target = if (page == null) AssistantDishesActivity::class.java else TargetPlanActivity::class.java
+        context.startActivity(Intent(context, target)
+            .putExtra(ExtraSession, id)
+            .putExtra(ExtraPage, page?.name)
+            .putExtra(ExtraFromChat, true)
+            .putExtra("assistantPage", true))
+    }
+
     val advanced = state.getStateFlow("advancedTargets", false)
     val day = state.getStateFlow("selectedTargetDay", LocalDate.now().toEpochDay())
     val calendarRevision = state.getStateFlow("calendarRevision", 0)
@@ -177,7 +198,7 @@ class TargetPlanActivity : SecondarySettingsActivity() {
         if (ready) TargetPlanDetailsScreen(
             currentPage, settings, viewModel, pagePadding, scrollBehavior,
             selected = intent.getLongExtra(ExtraDay, LocalDate.now().toEpochDay()),
-            fromChat = fromChat,
+            fromChat = fromChat, showRange = intent.getBooleanExtra("assistantPage", false),
             onOpen = ::open,
             onBack = ::onPageBack,
             onChatReady = {
@@ -185,7 +206,33 @@ class TargetPlanActivity : SecondarySettingsActivity() {
                 finish()
             },
             onDayEdited = { returnToCalendar() },
-            onApplied = { returnToCalendar(it) },
+            onApplied = {
+                if (intent.getBooleanExtra("assistantPage", false)) {
+                    CalorieTargetActivity.browse(this)
+                    finish()
+                } else returnToCalendar(it)
+            },
         )
+    }
+}
+
+class AssistantDishesActivity : SecondarySettingsActivity() {
+    override val pageTitle = "吃什么"
+
+    @Composable
+    override fun PageContent(
+        settingsVm: SettingsViewModel, backupVm: BackupViewModel,
+        contentPadding: PaddingValues, scrollBehavior: SharedScrollBehavior,
+    ) {
+        val app = application as FoodApp
+        val store = app.targetPlanSessions[intent.getStringExtra(ExtraSession)]
+        if (store == null) {
+            androidx.compose.runtime.LaunchedEffect(Unit) { finish() }
+            return
+        }
+        val stats = remember(store) {
+            ViewModelProvider.create(store, ViewModelProvider.AndroidViewModelFactory.getInstance(app))[StatsViewModel::class]
+        }
+        RecommendScreen(stats, contentPadding, scrollBehavior, rememberLazyListState())
     }
 }

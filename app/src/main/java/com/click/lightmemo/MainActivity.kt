@@ -22,9 +22,9 @@ import com.click.lightmemo.ui.overlay.BlurBottomSheet
 import com.click.lightmemo.ui.overlay.LocalSheetTopBarMaterial
 import com.click.lightmemo.ui.utils.LocalOverScrollState
 import com.click.lightmemo.ui.utils.OverScrollState
-import top.yukonga.miuix.kmp.basic.Text
 import android.os.Build
 import android.os.Bundle
+import androidx.compose.ui.graphics.Color
 import android.content.Intent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -33,6 +33,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -87,23 +88,17 @@ import com.click.lightmemo.ui.screens.CalorieTargetScreen
 import com.click.lightmemo.ui.screens.DataManagementScreen
 import com.click.lightmemo.ui.screens.FoodDatabaseScreen
 import com.click.lightmemo.ui.screens.PersonalInfoScreen
-import com.click.lightmemo.ui.screens.RecommendScreen
 import com.click.lightmemo.ui.screens.AssistantScreen
-import com.click.lightmemo.ui.screens.TargetPlanDetailsScreen
 import com.click.lightmemo.ui.secondary.CalorieTargetActivity
 import com.click.lightmemo.ui.screens.ConversationMenu
+import com.click.lightmemo.ui.screens.ConversationPopup
 import com.click.lightmemo.ui.nav.SecondaryPageShell
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.updateTransition
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.click.lightmemo.ui.screens.AssistantThread
-import com.click.lightmemo.viewmodel.TargetPlanViewModel
 import com.click.lightmemo.ui.screens.StatsScreen
 import com.click.lightmemo.ui.screens.TodayScreen
 import com.click.lightmemo.ui.secondary.SettingsHubActivity
@@ -114,7 +109,6 @@ import com.click.lightmemo.viewmodel.AddStep
 import com.click.lightmemo.viewmodel.AppUpdateViewModel
 import com.click.lightmemo.viewmodel.BackupViewModel
 import com.click.lightmemo.viewmodel.SettingsViewModel
-import com.click.lightmemo.viewmodel.StatsViewModel
 import com.click.lightmemo.viewmodel.TodayViewModel
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.blur.ProgressiveBlur
@@ -270,9 +264,10 @@ private enum class AppTab(val title: String) {
 @Composable
 fun FoodAppRoot() {
     val todayVm: TodayViewModel = viewModel()
-    val statsVm: StatsViewModel = viewModel()
+    val session: com.click.lightmemo.ui.secondary.TargetPlanSessionOwner = viewModel()
+    val statsVm = session.stats
     val addVm: AddFoodViewModel = viewModel()
-    val planVm: TargetPlanViewModel = viewModel()
+    val planVm = session.assistantPlan
     val thread: AssistantThread = viewModel()
     LaunchedEffect(thread) { thread.observe(planVm) }
     val settingsVm: SettingsViewModel = viewModel()
@@ -311,7 +306,7 @@ fun FoodAppRoot() {
                 LocalOverScrollState provides remember { OverScrollState() },
             ) {
             var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-            var showDishes by rememberSaveable { mutableStateOf(false) }
+            val menu = remember { com.click.lightmemo.ui.screens.ConversationMenuState() }
             var showAdd by rememberSaveable { mutableStateOf(false) }
             var selectedFoodIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
             var showDeleteSelectedConfirm by remember { mutableStateOf(false) }
@@ -325,9 +320,8 @@ fun FoodAppRoot() {
                 if (widgetDestination != null) {
                     selectedTab = when (widgetDestination) { "stats" -> 1; "recommend" -> 2; else -> 0 }
                     todayVm.selectDate(LocalDate.now())
-                    thread.detail = null
-                    showDishes = widgetDestination == "recommend"
                     if (widgetDestination == "recommend") activity.widgetDish?.let(statsVm::saveRecommendationResult)
+                    if (widgetDestination == "recommend") session.openAssistantPage(context, null)
                     activity.widgetDish = null
                     activity.widgetDestination.value = null
                 }
@@ -340,7 +334,6 @@ fun FoodAppRoot() {
             LaunchedEffect(openRecognition) {
                 if (openRecognition) {
                     selectedTab = 0
-                    showDishes = false
                     showAdd = true
                     activity?.consumeOpenRecognition()
                 }
@@ -353,7 +346,6 @@ fun FoodAppRoot() {
             LaunchedEffect(pendingShortcutAdd) {
                 if (pendingShortcutAdd != null) {
                     selectedTab = 0
-                    showDishes = false
                     addVm.setTargetDate(LocalDate.now())
                     showAdd = true
                 }
@@ -368,7 +360,6 @@ fun FoodAppRoot() {
             val scrollBehavior = rememberSharedScrollBehavior(state = appBarState)
             val todayList = rememberLazyListState()
             val statsList = rememberLazyListState()
-            val recommendList = rememberLazyListState()
             val assistantList = rememberLazyListState()
             val addList = rememberLazyListState()
 
@@ -388,9 +379,9 @@ fun FoodAppRoot() {
             }
             // Each destination keeps its own LazyListState. Restore the app-bar state from that
             // destination instead of always expanding it when the bottom tab changes.
-            LaunchedEffect(selectedTab, activeList.canScrollBackward) {
+            LaunchedEffect(selectedTab, selectedTab != 2 && activeList.canScrollBackward) {
                 withFrameNanos { }
-                val scrolled = activeList.canScrollBackward
+                val scrolled = selectedTab == 2 || activeList.canScrollBackward
                 appBarState.heightOffset = if (scrolled) appBarState.heightOffsetLimit else 0f
                 appBarState.contentOffset = if (scrolled) -100f else 0f
             }
@@ -522,7 +513,7 @@ fun FoodAppRoot() {
                         } }
                         2 -> { { glassAlpha, shadowAlpha ->
                             androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                ConversationMenu(thread, planVm, backdrop, glassAlpha, shadowAlpha)
+                                ConversationMenu(menu, thread, planVm, miuixBackdrop.takeIf { blurGlassSupported })
                                 LiquidTopBarButton(
                                     onClick = {
                                         context.startActivity(
@@ -551,7 +542,6 @@ fun FoodAppRoot() {
                             selectedFoodIds = emptySet()
                             showDeleteSelectedConfirm = false
                         }
-                        showDishes = false
                         selectedTab = it
                         showDatePicker = false
                     },
@@ -603,6 +593,18 @@ fun FoodAppRoot() {
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(progressiveHeight)
+                            .graphicsLayer {
+                                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                            }
+                            .drawWithContent {
+                                drawContent()
+                                drawRect(
+                                    brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                                        0f to Color.Black, 0.56f to Color.Black, 1f to Color.Transparent,
+                                    ),
+                                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                                )
+                            }
                             .progressiveTextureBlur(
                                 backdrop = miuixBackdrop,
                                 shape = RectangleShape,
@@ -641,16 +643,9 @@ fun FoodAppRoot() {
                 }
             }
 
-            val showingPage = selectedTab == 2 && (showDishes || thread.detail != null)
-            val secondary = updateTransition(showingPage, label = "assistantPage")
-            val shift = secondary.animateFloat(
-                transitionSpec = { tween(if (targetState) 320 else 280) }, label = "assistantShift",
-            ) { if (it) -0.18f else 0f }
             Box(modifier = Modifier.fillMaxSize()) {
                 Scaffold(
-                    modifier = Modifier.fillMaxSize()
-                        .graphicsLayer { translationX = size.width * shift.value }
-                        .then(if (showingPage) Modifier.clearAndSetSemantics {} else Modifier),
+                    modifier = Modifier.fillMaxSize(),
                     topBar = { MainTopBar() },
                     bottomBar = { MainBottomBar() },
                     content = { padding ->
@@ -697,9 +692,10 @@ fun FoodAppRoot() {
                                         palette = palette,
                                     )
                                     else -> AssistantScreen(
-                                        thread, addVm, planVm, appSettings, padding, scrollBehavior,
-                                        list = assistantList, covered = showingPage || showAdd,
-                                        onDishes = { showDishes = true },
+                                        thread, addVm, planVm, appSettings, padding,
+                                        list = assistantList, covered = showAdd,
+                                        onDishes = { session.openAssistantPage(context, null) },
+                                        onDetail = { session.openAssistantPage(context, it) },
                                         onFood = { showAdd = true },
                                     )
                                 }
@@ -777,38 +773,9 @@ fun FoodAppRoot() {
                         }
                     },
                 )
-                // Shield the underlying controls even in the uncovered strip during a slide.
-                if (secondary.currentState || secondary.targetState) {
-                    Box(Modifier.fillMaxSize().pointerInput(Unit) {
-                        awaitPointerEventScope { while (true) awaitPointerEvent() }
-                    })
-                }
-                secondary.AnimatedVisibility(
-                    visible = { it },
-                    enter = slideInHorizontally(tween(320)) { it },
-                    exit = slideOutHorizontally(tween(280)) { it },
-                ) {
-                    // Keep the outgoing page intact while it slides off screen.
-                    val page = remember { if (showDishes) null else thread.detail }
-                    val busy by planVm.busy.collectAsState()
-                    fun closePage() {
-                        if (page == null) showDishes = false
-                        else if (!busy) thread.detail = null
-                    }
-                    BackHandler { closePage() }
-                    SecondaryPageShell(title = page?.title ?: "吃什么", onBack = ::closePage) { padding, scroll ->
-                        if (page == null) RecommendScreen(statsVm, padding, scroll, recommendList)
-                        else TargetPlanDetailsScreen(
-                            page, appSettings, planVm, padding, scroll, LocalDate.now().toEpochDay(),
-                            fromChat = true, showRange = true, onOpen = { thread.detail = it },
-                            onBack = ::closePage, onChatReady = {}, onDayEdited = {},
-                            onApplied = {
-                                thread.detail = null
-                                CalorieTargetActivity.browse(context)
-                            },
-                        )
-                    }
-                }
+                ConversationPopup(
+                    menu, thread, planVm, miuixBackdrop.takeIf { blurGlassSupported },
+                )
             }
         }
     }

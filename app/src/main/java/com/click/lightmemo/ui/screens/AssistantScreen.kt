@@ -10,27 +10,32 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.gestures.scrollBy
+import com.click.lightmemo.ui.components.AppSymbols
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import com.click.lightmemo.data.AppSettings
-import com.click.lightmemo.ui.basic.SharedScrollBehavior
 import com.click.lightmemo.ui.components.AiConfigurationBanner
 import com.click.lightmemo.ui.secondary.CalorieTargetActivity
 import com.click.lightmemo.viewmodel.*
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 internal fun AssistantScreen(
     thread: AssistantThread, food: AddFoodViewModel, plan: TargetPlanViewModel,
-    settings: AppSettings, padding: PaddingValues, scroll: SharedScrollBehavior,
-    list: LazyListState, covered: Boolean, onDishes: () -> Unit, onFood: () -> Unit,
+    settings: AppSettings, padding: PaddingValues,
+    list: LazyListState, covered: Boolean, onDishes: () -> Unit, onDetail: (PlanPage) -> Unit, onFood: () -> Unit,
 ) {
     val current = plan.chat.collectAsState().value
     val busy by plan.busy.collectAsState()
@@ -55,6 +60,13 @@ internal fun AssistantScreen(
     val tail = messageCount + 1
     val ime = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
     val bottom = maxOf(padding.calculateBottomPadding(), ime)
+    val density = LocalDensity.current
+    var composerHeight by remember { mutableStateOf(0.dp) }
+    var noticeHeight by remember { mutableStateOf(0.dp) }
+    val top = padding.calculateTopPadding()
+    val footer = bottom + composerHeight
+    val returnBackdrop = rememberLayerBackdrop()
+    val glass = com.click.lightmemo.LocalGlassSupported.current
 
     fun dismissInput() {
         focusManager.clearFocus()
@@ -81,19 +93,22 @@ internal fun AssistantScreen(
         snapshotFlow {
             val layout = list.layoutInfo
             val last = layout.visibleItemsInfo.lastOrNull()
-            Triple(layout.totalItemsCount, layout.viewportEndOffset, last?.let { it.offset + it.size })
-        }.collectLatest { (total, _, _) ->
-            if (total == tail + 1 && list.canScrollForward) list.scrollToItem(tail)
+            Triple(layout.totalItemsCount, layout.viewportEndOffset - layout.afterContentPadding,
+                last?.let { it.index to (it.offset + it.size) })
+        }.collectLatest { (total, end, visible) ->
+            if (total != tail + 1 || visible == null || !list.canScrollForward) return@collectLatest
+            if (visible.first < tail) list.scrollToItem(tail)
+            else if (visible.second > end) list.scrollBy((visible.second - end).toFloat())
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding(), bottom = bottom)) {
-        if (!configured) AiConfigurationBanner(Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-        thread.warning?.let { PlanNote(it, error = true) }
-        Box(Modifier.fillMaxWidth().weight(1f)) {
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize()) {
             LazyColumn(
-                Modifier.fillMaxSize().nestedScroll(scroll.nestedScrollConnection),
-                state = list, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                Modifier.fillMaxSize().then(if (glass) Modifier.layerBackdrop(returnBackdrop) else Modifier),
+                state = list, contentPadding = PaddingValues(
+                    start = 16.dp, end = 16.dp, top = top + noticeHeight + 10.dp, bottom = footer + 10.dp,
+                ),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 // The temporary reply and its validated turn share the same slot and key.
@@ -129,11 +144,11 @@ internal fun AssistantScreen(
                             }
                             if (!locked) ReplyEntrance(count > initialCount) {
                                 val draft = current.messages.lastOrNull()?.draft
-                                val training = { dismissInput(); thread.detail = PlanPage.TrainingDates }
+                                val training = { dismissInput(); onDetail(PlanPage.TrainingDates) }
                                 if (draft != null) {
                                     AssistantPlanCard(draft, training, onPreview = {
                                         dismissInput()
-                                        thread.detail = PlanPage.Preview
+                                        onDetail(PlanPage.Preview)
                                     })
                                 } else if (current.messages.lastOrNull()?.question?.selectTrainingDays == true) {
                                     AssistantTrainingButton(training)
@@ -160,6 +175,7 @@ internal fun AssistantScreen(
                 item(key = "tail") { Spacer(Modifier.height(1.dp)) }
             }
             androidx.compose.animation.AnimatedVisibility(
+                modifier = Modifier.padding(top = top + noticeHeight, bottom = footer),
                 visible = welcome, enter = fadeIn(tween(180)),
                 exit = fadeOut(tween(180)) + slideOutVertically(tween(180)) { -it / 14 },
             ) {
@@ -169,28 +185,38 @@ internal fun AssistantScreen(
                 }
             }
             if (!follow && list.canScrollForward && !welcome) {
-                Button(
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
+                GlassIconButton(
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = footer + 8.dp),
+                    backdrop = returnBackdrop.takeIf { glass },
                     onClick = { scope.launch { list.animateScrollToItem(tail); follow = true } },
-                    minHeight = 40.dp, insideMargin = PaddingValues(16.dp, 8.dp),
-                ) { Text("↓  回到底部") }
+                ) { Icon(AppSymbols.ArrowDown, "回到底部", Modifier.size(22.dp)) }
             }
         }
-        AssistantComposer(
-            thread, configured && !locked, focus,
-            onDishes = { dismissInput(); onDishes() },
-            onBrowse = { dismissInput(); CalorieTargetActivity.browse(context) },
-            onPlan = {
-                follow = true
-                thread.send("制定计划", settings, plan)
-                focusInput()
-            },
-            onSend = { send(thread.input) },
-            onStop = when {
-                current?.sending == true -> plan::cancelReply
-                thread.sendingMeal -> thread::stopMeal
-                else -> null
-            },
-        )
+        Column(Modifier.fillMaxWidth().padding(top = top).onSizeChanged {
+            noticeHeight = with(density) { it.height.toDp() }
+        }) {
+            if (!configured) AiConfigurationBanner(Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+            thread.warning?.let { PlanNote(it, error = true) }
+        }
+        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = bottom).onSizeChanged {
+            composerHeight = with(density) { it.height.toDp() }
+        }) {
+            AssistantComposer(
+                thread, configured && !locked, focus,
+                onDishes = { dismissInput(); onDishes() },
+                onBrowse = { dismissInput(); CalorieTargetActivity.browse(context) },
+                onPlan = {
+                    follow = true
+                    thread.send("制定计划", settings, plan)
+                    focusInput()
+                },
+                onSend = { send(thread.input) },
+                onStop = when {
+                    current?.sending == true -> plan::cancelReply
+                    thread.sendingMeal -> thread::stopMeal
+                    else -> null
+                },
+            )
+        }
     }
 }

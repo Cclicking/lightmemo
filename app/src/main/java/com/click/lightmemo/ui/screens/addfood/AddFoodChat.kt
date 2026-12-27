@@ -5,6 +5,7 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.shape.CircleShape
@@ -262,20 +263,20 @@ internal fun AssistantChatInput(
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
         keyboardActions = KeyboardActions(onSend = { if (canSend) onSend() }),
         trailingIcon = if (input.isBlank() && !floating && onStop == null) null else ({
-            IconButton(
-                onClick = onStop ?: onSend,
-                enabled = actionEnabled,
-                cornerRadius = 24.dp,
-                minWidth = 48.dp,
-                minHeight = 48.dp,
+            val press = remember { MutableInteractionSource() }
+            Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier.padding(end = 6.dp, top = 4.dp, bottom = 4.dp)
-                    .size(48.dp).semantics {
+                    .size(48.dp).clickable(
+                        interactionSource = press, indication = null, enabled = actionEnabled,
+                        role = androidx.compose.ui.semantics.Role.Button, onClick = onStop ?: onSend,
+                    ).semantics {
                         if (!actionEnabled) disabled()
                         if (onStop != null) contentDescription = "停止生成"
                     },
             ) {
                 Box(
-                    modifier = Modifier.size(24.dp).background(
+                    modifier = Modifier.size(24.dp).fadeOnPress(press).background(
                         color = if (canSend) MiuixTheme.colorScheme.primary
                             else MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.3f),
                         shape = CircleShape,

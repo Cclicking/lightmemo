@@ -1,68 +1,82 @@
 package com.click.lightmemo.ui.screens
 
-import androidx.compose.foundation.layout.Box
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.click.lightmemo.ui.basic.LiquidTopBarButton
+import com.click.lightmemo.ui.components.AppSymbols
 import com.click.lightmemo.viewmodel.TargetPlanViewModel
-import com.kyant.backdrop.Backdrop
-import top.yukonga.miuix.kmp.basic.DropdownDefaults
-import top.yukonga.miuix.kmp.basic.DropdownEntry
-import top.yukonga.miuix.kmp.basic.DropdownItem
-import top.yukonga.miuix.kmp.popup.OverlayDropdownPopup
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassPopup
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private val conversationIcon by lazy {
-    ImageVector.Builder("Conversations", 24.dp, 24.dp, 24f, 24f).apply {
-        path(fill = SolidColor(Color.Black)) {
-            for (x in listOf(5f, 12f, 19f)) {
-                moveTo(x - 1.8f, 12f)
-                arcToRelative(1.8f, 1.8f, 0f, true, true, 3.6f, 0f)
-                arcToRelative(1.8f, 1.8f, 0f, true, true, -3.6f, 0f)
-                close()
-            }
-        }
-    }.build()
+internal class ConversationMenuState {
+    var expanded by mutableStateOf(false)
+    var bounds by mutableStateOf(Rect.Zero)
 }
 
 @Composable
 internal fun ConversationMenu(
-    thread: AssistantThread, plan: TargetPlanViewModel, backdrop: Backdrop,
-    glassAlpha: Float, shadowAlpha: Float,
+    menu: ConversationMenuState, thread: AssistantThread, plan: TargetPlanViewModel, backdrop: Backdrop?,
 ) {
     val busy by plan.busy.collectAsState()
     val chat by plan.chat.collectAsState()
     val enabled = !busy && !thread.loading && !thread.sendingMeal && chat?.sending != true
-    var expanded by remember { mutableStateOf(false) }
-    LaunchedEffect(enabled) { if (!enabled) expanded = false }
-    Box {
-        LiquidTopBarButton(
-            onClick = { if (enabled) { thread.refresh(); expanded = true } },
-            backdrop = backdrop, icon = conversationIcon, contentDescription = "对话菜单",
-            backdropAlpha = glassAlpha, shadowAlpha = shadowAlpha,
+    DisposableEffect(enabled) { onDispose { menu.expanded = false } }
+    Box(Modifier.onGloballyPositioned { menu.bounds = it.boundsInWindow() }) {
+        GlassIconButton(
+            onClick = { if (enabled) { thread.refresh(); menu.expanded = true } },
+            backdrop = backdrop,
             modifier = Modifier.semantics { if (!enabled) disabled() },
-            iconTint = if (enabled) Color.Unspecified else MiuixTheme.colorScheme.disabledOnSurface,
-        )
-        val entries = buildList {
-            add(DropdownEntry(items = listOf(DropdownItem(text = "＋  新对话",
-                onClick = { thread.select(null, plan) }))))
-            if (thread.recent.isNotEmpty()) add(DropdownEntry(items = thread.recent.map { (key, title) ->
-                DropdownItem(text = title, selected = thread.id == key,
-                    onClick = { thread.select(key, plan) })
-            }))
+        ) {
+            Icon(AppSymbols.AddCircle, "对话菜单", Modifier.size(24.dp),
+                tint = if (enabled) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.disabledOnSurface)
         }
-        OverlayDropdownPopup(
-            entries = entries, show = expanded, onDismiss = { expanded = false },
-            onDismissFinished = {}, maxHeight = 352.dp,
-            dropdownColors = DropdownDefaults.dropdownColors(),
-            renderInRootScaffold = true, collapseOnSelection = true,
-        )
+    }
+}
+
+@Composable
+internal fun BoxScope.ConversationPopup(
+    menu: ConversationMenuState, thread: AssistantThread, plan: TargetPlanViewModel, backdrop: Backdrop?,
+) {
+    BackHandler(menu.expanded) { menu.expanded = false }
+    GlassPopup(
+        show = menu.expanded, onDismissRequest = { menu.expanded = false },
+        anchorBounds = menu.bounds, backdrop = backdrop,
+    ) {
+        @Composable
+        fun Entry(key: String?, title: String) {
+            Box(Modifier.fillMaxWidth().height(52.dp).clickable {
+                if (menu.expanded) {
+                    menu.expanded = false
+                    thread.select(key, plan)
+                }
+            }.padding(horizontal = 18.dp), contentAlignment = Alignment.CenterStart) {
+                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = if (key == thread.id) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface)
+            }
+        }
+        Column(Modifier.width(240.dp)) {
+            Entry(null, "＋  新对话")
+            if (thread.recent.isNotEmpty()) {
+                LazyColumn(Modifier.height(52.dp * minOf(3, thread.recent.size))) {
+                    items(thread.recent, key = { it.first }) { (key, title) -> Entry(key, title) }
+                }
+            }
+        }
     }
 }

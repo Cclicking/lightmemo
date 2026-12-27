@@ -64,7 +64,6 @@ internal class AssistantThread(
     var planning by mutableStateOf(false)
     var pendingDates by mutableStateOf<AssistantPlanDates?>(null)
         private set
-    var detail by mutableStateOf<PlanPage?>(null)
     var recent by mutableStateOf<List<Pair<String, String>>>(emptyList())
     var loading by mutableStateOf(false)
     var warning by mutableStateOf<String?>(null)
@@ -141,7 +140,6 @@ internal class AssistantThread(
                 if (record != null) turns.addAll(record.turns)
                 planning = record?.planning == true
                 input = ""
-                detail = null
                 pendingDates = record?.pendingDates
                 warning = null
                 lastPlan = null

@@ -88,6 +88,7 @@
         <activity android:name=".ui.secondary.ApiConfigurationActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.secondary.PromptSettingsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.secondary.CalorieTargetActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.secondary.AssistantDishesActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.secondary.TargetPlanActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.secondary.DataManagementActivity" android:exported="false" />
         <activity android:name=".ui.secondary.BackupAndRestoreActivity" android:exported="false" />

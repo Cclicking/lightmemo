@@ -9,6 +9,7 @@ import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -99,10 +100,12 @@ class FoodChatTest {
         val ready = client.parseFoodChatReply("""{"reply":"已整理这餐。","summary":"牛肉约200克（估算），米饭半碗","ready":true}""")
         assertTrue(ready.ready)
         assertEquals(null, ready.question)
+        val ordinary = client.parseFoodChatReply("""{"reply":"继续","summary":"米饭","ready":false}""")
+        assertEquals(null, ordinary.question)
+        assertFalse(ordinary.ready)
         listOf(
             """{"reply":"好了","summary":"","ready":true}""",
             """{"reply":"好了","summary":"米饭半碗","ready":true,"question":{"prompt":"多少？","options":["半碗","一碗"]}}""",
-            """{"reply":"继续","summary":"米饭","ready":false}""",
             """{"reply":"继续","summary":"米饭","ready":false,"question":{"prompt":"多少？","options":["半碗","半碗"]}}""",
         ).forEach { assertTrue(runCatching { client.parseFoodChatReply(it) }.isFailure) }
     }
