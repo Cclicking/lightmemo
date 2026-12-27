@@ -195,10 +195,15 @@ internal class TargetPlanViewModel(
                     parseTargetPlanReply(request(retryHistory), range, trainingConstraint)
                 }
                 ensureActive()
+                val previous = state.draft
+                val updated = reply.draft
+                if (previous != null && updated != null) {
+                    checkCalorieRevision(state.messages.last().text, previous, updated)
+                }
                 val training = reply.draft?.days?.filter { it.isTrainingDay }?.mapTo(mutableSetOf()) { it.epochDay }
                 if (confirmedTraining != null && training != null) confirmedTraining = training
                 _chat.update {
-                    it?.copy(sending = false, draft = reply.draft ?: it.draft,
+                    it?.copy(sending = false, draft = if (reply.question != null) previous else updated,
                         trainingDays = training ?: it.trainingDays,
                         messages = it.messages + PlanChatMessage(reply.text, false, reply.question, reply.draft))
                 }
@@ -291,5 +296,20 @@ internal class TargetPlanViewModel(
                 _busy.value = false
             }
         }
+    }
+}
+
+// A follow-up question keeps the prior draft as context, never as a new result.
+internal fun checkCalorieRevision(text: String, before: TargetPlanDraft, after: TargetPlanDraft) {
+    val request = text.replace(" ", "")
+    if (!Regex("热量|卡路里|大卡|千卡|kcal", RegexOption.IGNORE_CASE).containsMatchIn(request)) return
+    if (!Regex("改|调整|设为|降到|升到|增加|减少|提高|降低").containsMatchIn(request)) return
+    val target = Regex("""(?:改成|改为|改到|调整到|调整为|设为|降到|升到)([0-9]{3,4})(?![0-9])""")
+        .find(request)?.groupValues?.get(1)?.toFloat()
+    val old = before.days.associate { it.epochDay to it.caloriesKcal }
+    val changed = after.days.any { old[it.epochDay] != it.caloriesKcal }
+    require(if (target == null) changed else after.days.any { it.caloriesKcal == target } &&
+        (changed || old.values.all { it == target })) {
+        "助手未按要求更新热量，上一份草案已保留，请重试"
     }
 }

@@ -128,7 +128,7 @@ internal fun AssistantScreen(
                                 PlanTextButton("重试回复", { follow = true; plan.retry() })
                             }
                             if (!locked) ReplyEntrance(count > initialCount) {
-                                val draft = current.draft
+                                val draft = current.messages.lastOrNull()?.draft
                                 val training = { dismissInput(); thread.detail = PlanPage.TrainingDates }
                                 if (draft != null) {
                                     AssistantPlanCard(draft, training, onPreview = {

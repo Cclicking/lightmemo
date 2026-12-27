@@ -23,6 +23,7 @@ internal val targetPlanChatPrompt = """
     {"reply":"已制定计划","draft":{"schemaVersion":1,"startDate":"2026-01-01","endDate":"2026-01-01","days":[{"date":"2026-01-01","label":"训练日","caloriesKcal":2100,"proteinG":130,"fatG":68,"carbsG":242}]}}
     默认填满所选期间的每一天，除非用户要求只安排某些日期。修改草案时返回调整后的完整草案。
     如果区分训练日，草案中标为训练日的日期必须与用户确认的训练日期完全一致。
+    修改热量或其他目标时，必须基于最后一份草案返回完整的新 draft，逐日更新受影响的数值，不能只在 reply 中声称已修改。
     回复前先核对用户需求、计划日期和逐日目标，只在结果中给出简短说明和结构化数据。
 """.trimIndent()
 

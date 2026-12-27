@@ -82,6 +82,25 @@ class ChatStreamParserTest {
         }
     }
 
+    @Test fun ordinaryGreetingNeedsNoOptions() {
+        val greeting = FoodRecognitionClient().parseFoodChatReply("""{"reply":"你好","ready":false,"summary":"","question":null}""")
+        assertNull(greeting.question)
+        assertFalse(greeting.ready)
+    }
+
+    @Test fun interruptedStreamRetriesWithoutStreamingOnce() = runBlocking {
+        var calls = 0
+        val client = client { request ->
+            if (++calls == 1) 200 to event(meal).toResponseBody(sse)
+            else {
+                assertFalse(Buffer().also { request.body!!.writeTo(it) }.readUtf8().contains("\"stream\""))
+                200 to """{"choices":[{"message":{"content":${JsonPrimitive(meal)}}}]}""".toResponseBody()
+            }
+        }
+        assertEquals("吃了鸡蛋", client.meal {}.reply)
+        assertEquals(2, calls)
+    }
+
     @Test fun explicitUnsupportedStreamFallsBackOnceButAuthFailureDoesNot() = runBlocking {
         val requests = mutableListOf<JsonObject>()
         val client = client { request ->

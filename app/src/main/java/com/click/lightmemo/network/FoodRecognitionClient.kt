@@ -25,6 +25,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -203,6 +204,7 @@ class FoodRecognitionClient(
             没有足够食物信息时继续询问，不编造食物。不提供减肥或医疗建议，不声称记录已保存。
             必须只返回 JSON：{"reply":"简短整理或说明，不在此字段夹带问题","summary":"累计整理的本餐食物描述",
             "ready":false,"question":{"prompt":"单个需要确认的问题","options":["答案选项1","答案选项2"]}}。
+            普通问候、闲聊或尚未描述食物时自然回复，引导用户描述这一餐，ready=false，question=null，不生成选项。
             当本人食物与份量足够计算时，ready 必须为 true，question 必须为 null，停止追问。
             用户选择记不清时，只对当前问题按常见份量估算，不反复追问同一份量。
             所有必要信息齐全后，应用会询问“还有没有要补充的食物？”并提供“补充食物”和“生成记录”，无需你提问。
@@ -250,7 +252,7 @@ class FoodRecognitionClient(
             if (result.summary.isBlank() || question != null) {
                 throw RecognitionException("餐食草稿不完整，请重试")
             }
-        } else if (question == null || question.prompt.isBlank() || question.options.size !in 2..5) {
+        } else if (question != null && (question.prompt.isBlank() || question.options.size !in 2..5)) {
             throw RecognitionException("对话问题选项异常，请重试")
         }
         return result.copy(reply = result.reply.trim(), summary = result.summary.trim(), question = question)
@@ -673,7 +675,14 @@ class FoodRecognitionClient(
                             it.startsWith("data:") || it.startsWith(":") || it.startsWith("event:")
                         } == true
                     ) {
-                        val result = ChatStreamParser(onPreview).read(source)
+                        val result = try {
+                            ChatStreamParser(onPreview).read(source)
+                        } catch (error: RecognitionException) {
+                            if (error.cause !is StreamInterrupted) throw error
+                            throw StreamingUnsupported()
+                        } catch (_: java.io.IOException) {
+                            throw StreamingUnsupported()
+                        }
                         metrics?.logEvent(RecognitionLogKind.HTTP_BODY, phase,
                             durationMs = elapsed(), request = call, httpStatus = response.code)
                         return@awaitResponse result
@@ -709,6 +718,8 @@ class FoodRecognitionClient(
                 chatContent(raw, requireCompleteReply)
             }
         } catch (_: StreamingUnsupported) {
+            kotlin.coroutines.coroutineContext.ensureActive()
+            onPreview?.invoke("")
             complete(baseUrl, apiKey, model, messages, nutritionEstimate, phase, maxTokens,
                 requireCompleteReply, preferThinking, preferJson)
         } catch (error: Exception) {

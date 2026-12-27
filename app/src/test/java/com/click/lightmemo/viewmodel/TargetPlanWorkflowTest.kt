@@ -31,6 +31,15 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = FoodApp::class)
 class TargetPlanWorkflowTest {
+    @Test fun calorieChangeMustReachTheDraft() {
+        val sample = planFormatExample(LocalDate.now())
+        fun at(kcal: Float) = sample.copy(days = sample.days.map { it.copy(caloriesKcal = kcal) })
+        val input = "把热量从2000改为1800大卡"
+        assertTrue(runCatching { checkCalorieRevision(input, at(2000f), at(2000f)) }.isFailure)
+        checkCalorieRevision(input, at(2000f), at(1800f))
+        assertEquals(1800f, TargetPlanJson.parse(TargetPlanJson.encode(at(1800f))).days.first().caloriesKcal)
+    }
+
     @Test fun malformedPlanRepliesRetryOnceAndKeepThePreviousDraftUntilAValidReply() = runBlocking {
         val app = ApplicationProvider.getApplicationContext<FoodApp>()
         val repo = app.settingsRepository

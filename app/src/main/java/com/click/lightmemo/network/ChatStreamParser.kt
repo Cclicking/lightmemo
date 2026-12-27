@@ -3,6 +3,8 @@ package com.click.lightmemo.network
 import kotlinx.serialization.json.*
 import okio.BufferedSource
 
+internal class StreamInterrupted : Exception("回复中断，请重试")
+
 /** Consume each event as it arrives. Only the top-level reply string is previewable. */
 internal class ChatStreamParser(private val preview: (String) -> Unit) {
     private val content = StringBuilder()
@@ -23,7 +25,8 @@ internal class ChatStreamParser(private val preview: (String) -> Unit) {
                 data += line.substring(5).removePrefix(" ")
             }
         }
-        if (!finished || content.isBlank()) throw RecognitionException("回复中断，请重试")
+        if (!finished) throw RecognitionException("回复中断，请重试", StreamInterrupted())
+        if (content.isBlank()) throw RecognitionException("对话回复为空，请重试")
         return content.toString()
     }
 
