@@ -36,9 +36,11 @@ import top.yukonga.miuix.kmp.icon.extended.Th8
 import top.yukonga.miuix.kmp.icon.extended.Th9
 import top.yukonga.miuix.kmp.icon.extended.Years
 import top.yukonga.miuix.kmp.icon.os4.Settings
+import top.yukonga.miuix.kmp.icon.os4.Messages
 
 internal object AppIcons {
     val stats: ImageVector get() = MiuixIcons.Years
+    val assistant: ImageVector get() = MiuixIcons.Os4.Messages
     val recommend: ImageVector get() = MiuixIcons.Album
     val settings: ImageVector get() = MiuixIcons.Os4.Settings
 

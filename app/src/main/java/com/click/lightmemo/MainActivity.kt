@@ -87,6 +87,22 @@ import com.click.lightmemo.ui.screens.DataManagementScreen
 import com.click.lightmemo.ui.screens.FoodDatabaseScreen
 import com.click.lightmemo.ui.screens.PersonalInfoScreen
 import com.click.lightmemo.ui.screens.RecommendScreen
+import com.click.lightmemo.ui.screens.AssistantScreen
+import com.click.lightmemo.ui.screens.TargetPlanDetailsScreen
+import com.click.lightmemo.ui.secondary.CalorieTargetActivity
+import com.click.lightmemo.ui.screens.ConversationMenu
+import com.click.lightmemo.ui.nav.SecondaryPageShell
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import com.click.lightmemo.ui.screens.AssistantThread
+import com.click.lightmemo.viewmodel.TargetPlanViewModel
 import com.click.lightmemo.ui.screens.StatsScreen
 import com.click.lightmemo.ui.screens.TodayScreen
 import com.click.lightmemo.ui.secondary.SettingsHubActivity
@@ -252,7 +268,7 @@ class MainActivity : ComponentActivity() {
 private enum class AppTab(val title: String) {
     TODAY("今日"),
     STATS("统计"),
-    RECOMMEND("推荐"),
+    ASSISTANT("助手"),
 }
 
 
@@ -262,6 +278,9 @@ fun FoodAppRoot() {
     val todayVm: TodayViewModel = viewModel()
     val statsVm: StatsViewModel = viewModel()
     val addVm: AddFoodViewModel = viewModel()
+    val planVm: TargetPlanViewModel = viewModel()
+    val thread: AssistantThread = viewModel()
+    LaunchedEffect(thread) { thread.observe(planVm) }
     val settingsVm: SettingsViewModel = viewModel()
     val backupVm: BackupViewModel = viewModel()
     val appUpdateVm: AppUpdateViewModel = viewModel()
@@ -298,6 +317,7 @@ fun FoodAppRoot() {
                 LocalOverScrollState provides remember { OverScrollState() },
             ) {
             var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+            var showDishes by rememberSaveable { mutableStateOf(false) }
             var showAdd by rememberSaveable { mutableStateOf(false) }
             var selectedFoodIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
             var showDeleteSelectedConfirm by remember { mutableStateOf(false) }
@@ -311,6 +331,8 @@ fun FoodAppRoot() {
                 if (widgetDestination != null) {
                     selectedTab = when (widgetDestination) { "stats" -> 1; "recommend" -> 2; else -> 0 }
                     todayVm.selectDate(LocalDate.now())
+                    thread.detail = null
+                    showDishes = widgetDestination == "recommend"
                     if (widgetDestination == "recommend") activity.widgetDish?.let(statsVm::saveRecommendationResult)
                     activity.widgetDish = null
                     activity.widgetDestination.value = null
@@ -324,6 +346,7 @@ fun FoodAppRoot() {
             LaunchedEffect(openRecognition) {
                 if (openRecognition) {
                     selectedTab = 0
+                    showDishes = false
                     showAdd = true
                     activity?.consumeOpenRecognition()
                 }
@@ -336,6 +359,7 @@ fun FoodAppRoot() {
             LaunchedEffect(pendingShortcutAdd) {
                 if (pendingShortcutAdd != null) {
                     selectedTab = 0
+                    showDishes = false
                     addVm.setTargetDate(LocalDate.now())
                     showAdd = true
                 }
@@ -355,12 +379,13 @@ fun FoodAppRoot() {
             val todayList = rememberLazyListState()
             val statsList = rememberLazyListState()
             val recommendList = rememberLazyListState()
+            val assistantList = rememberLazyListState()
             val addList = rememberLazyListState()
 
             val activeList = when (selectedTab) {
                 0 -> todayList
                 1 -> statsList
-                else -> recommendList
+                else -> assistantList
             }
             val foodSelectionMode = selectedTab == 0 && selectedFoodIds.isNotEmpty()
 
@@ -407,14 +432,9 @@ fun FoodAppRoot() {
                     LocalDate.now().minusDays(1) -> "昨日"
                     else -> "${selectedDate.monthValue}月${selectedDate.dayOfMonth}日"
                 }
-                2 -> "推荐"
                 else -> AppTab.entries[selectedTab].title
             }
-            val compactTitle = when (selectedTab) {
-                0 -> "今日"
-                2 -> "推荐"
-                else -> AppTab.entries[selectedTab].title
-            }
+            val compactTitle = AppTab.entries[selectedTab].title
 
             val tips = teachingTips()
 
@@ -511,18 +531,21 @@ fun FoodAppRoot() {
                             )
                         } }
                         2 -> { { glassAlpha, shadowAlpha ->
-                            LiquidTopBarButton(
-                                onClick = {
-                                    context.startActivity(
-                                        Intent(context, SettingsHubActivity::class.java),
-                                    )
-                                },
-                                backdrop = backdrop,
-                                icon = AppIcons.settings,
-                                contentDescription = "推荐设置",
-                                backdropAlpha = glassAlpha,
-                                shadowAlpha = shadowAlpha,
-                            )
+                            androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                ConversationMenu(thread, planVm, backdrop, glassAlpha, shadowAlpha)
+                                LiquidTopBarButton(
+                                    onClick = {
+                                        context.startActivity(
+                                            Intent(context, SettingsHubActivity::class.java),
+                                        )
+                                    },
+                                    backdrop = backdrop,
+                                    icon = AppIcons.settings,
+                                    contentDescription = "助手设置",
+                                    backdropAlpha = glassAlpha,
+                                    shadowAlpha = shadowAlpha,
+                                )
+                            }
                         } }
                         else -> null
                     },
@@ -538,6 +561,7 @@ fun FoodAppRoot() {
                             selectedFoodIds = emptySet()
                             showDeleteSelectedConfirm = false
                         }
+                        showDishes = false
                         selectedTab = it
                         showDatePicker = false
                     },
@@ -627,9 +651,16 @@ fun FoodAppRoot() {
                 }
             }
 
+            val showingPage = selectedTab == 2 && (showDishes || thread.detail != null)
+            val secondary = updateTransition(showingPage, label = "assistantPage")
+            val shift = secondary.animateFloat(
+                transitionSpec = { tween(if (targetState) 320 else 280) }, label = "assistantShift",
+            ) { if (it) -0.18f else 0f }
             Box(modifier = Modifier.fillMaxSize()) {
                 Scaffold(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize()
+                        .graphicsLayer { translationX = size.width * shift.value }
+                        .then(if (showingPage) Modifier.clearAndSetSemantics {} else Modifier),
                     topBar = { MainTopBar() },
                     bottomBar = { MainBottomBar() },
                     content = { padding ->
@@ -675,11 +706,11 @@ fun FoodAppRoot() {
                                         calendarExpanded = statsCalendarExpanded,
                                         palette = palette,
                                     )
-                                    else -> RecommendScreen(
-                                        viewModel = statsVm,
-                                        contentPadding = padding,
-                                        scrollBehavior = scrollBehavior,
-                                        listState = recommendList,
+                                    else -> AssistantScreen(
+                                        thread, addVm, planVm, appSettings, padding, scrollBehavior,
+                                        list = assistantList, covered = showingPage || showAdd,
+                                        onDishes = { showDishes = true },
+                                        onFood = { showAdd = true },
                                     )
                                 }
                             }
@@ -756,7 +787,38 @@ fun FoodAppRoot() {
                         }
                     },
                 )
-
+                // Shield the underlying controls even in the uncovered strip during a slide.
+                if (secondary.currentState || secondary.targetState) {
+                    Box(Modifier.fillMaxSize().pointerInput(Unit) {
+                        awaitPointerEventScope { while (true) awaitPointerEvent() }
+                    })
+                }
+                secondary.AnimatedVisibility(
+                    visible = { it },
+                    enter = slideInHorizontally(tween(320)) { it },
+                    exit = slideOutHorizontally(tween(280)) { it },
+                ) {
+                    // Keep the outgoing page intact while it slides off screen.
+                    val page = remember { if (showDishes) null else thread.detail }
+                    val busy by planVm.busy.collectAsState()
+                    fun closePage() {
+                        if (page == null) showDishes = false
+                        else if (!busy) thread.detail = null
+                    }
+                    BackHandler { closePage() }
+                    SecondaryPageShell(title = page?.title ?: "吃什么", onBack = ::closePage) { padding, scroll ->
+                        if (page == null) RecommendScreen(statsVm, padding, scroll, recommendList)
+                        else TargetPlanDetailsScreen(
+                            page, appSettings, planVm, padding, scroll, LocalDate.now().toEpochDay(),
+                            fromChat = true, showRange = true, onOpen = { thread.detail = it },
+                            onBack = ::closePage, onChatReady = {}, onDayEdited = {},
+                            onApplied = {
+                                thread.detail = null
+                                CalorieTargetActivity.browse(context)
+                            },
+                        )
+                    }
+                }
             }
         }
     }

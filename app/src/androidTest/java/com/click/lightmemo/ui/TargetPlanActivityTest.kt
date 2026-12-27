@@ -22,7 +22,24 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.click.lightmemo.FoodApp
+import com.click.lightmemo.MainActivity
+import com.click.lightmemo.data.ApiPreset
+import com.click.lightmemo.data.AppSettings
+import com.click.lightmemo.network.FoodRecognitionClient
+import com.click.lightmemo.ui.basic.rememberSharedScrollBehavior
+import com.click.lightmemo.ui.screens.AssistantScreen
+import com.click.lightmemo.ui.screens.AssistantThread
+import java.util.concurrent.TimeUnit
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody
+import okio.Pipe
+import okio.buffer
 import com.click.lightmemo.data.PlannedTargetDay
 import com.click.lightmemo.data.TargetPlanSchedule
 import com.click.lightmemo.network.FoodChatMessage
@@ -48,6 +65,110 @@ import org.junit.runner.RunWith
 class TargetPlanActivityTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val automation = instrumentation.uiAutomation
+
+    @Test fun assistantKeepsDraftAcrossFullScreenDishesAndBothBackActions(): Unit = runBlocking {
+        val app = instrumentation.targetContext.applicationContext as FoodApp
+        val repo = app.settingsRepository
+        val original = repo.settings.first()
+        try {
+            repo.updateGlassEffectsEnabled(true)
+            if (original.apiKey.isBlank()) repo.updateActiveApiKey("ui-test-placeholder")
+            val activity = instrumentation.startActivitySync(Intent(app, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            try {
+                tap(waitForText("助手").bounds())
+                val example = "早餐吃了两个鸡蛋和牛奶"
+                val heading = waitForText("今天想怎么吃？").bounds()
+                val subtitle = waitForText("我可以帮你记录饮食、制定饮食计划").bounds()
+                assertEquals(heading.left, subtitle.left)
+                val exampleButton = requireNotNull(clickable(waitForText(example)))
+                assertEquals(exampleButton.bounds().left, heading.left)
+                click(example)
+                waitFor("输入示例") { editable()?.takeIf { it.text?.toString() == example } }
+                repeat(2) { index ->
+                    click("吃什么")
+                    waitForText("抽选菜品")
+                    assertFalse(nodes(automation.rootInActiveWindow).any { it.matches("助手") })
+                    if (index == 0) click("返回") else goBack()
+                    waitFor<AccessibilityNodeInfo>("保留助手草稿") { editable()?.takeIf { it.text?.toString() == example } }
+                }
+                click("对话菜单")
+                click("＋  新对话")
+                waitFor<AccessibilityNodeInfo>("清空草稿") { editable()?.takeIf { it.text.isNullOrEmpty() } }
+                click("制定计划")
+                waitForText("输入目标、日期或回复…")
+                waitFor("对话隐藏快捷入口") {
+                    true.takeIf { nodes(automation.rootInActiveWindow).none { it.matches("计划浏览") || it.matches("吃什么") } }
+                }
+                assertFalse(nodes(automation.rootInActiveWindow).any { it.matches("开始日期") })
+                Unit
+            } finally {
+                instrumentation.runOnMainSync { activity.finishAndRemoveTask() }
+            }
+        } finally {
+            repo.updateGlassEffectsEnabled(original.glassEffectsEnabled)
+            if (original.apiKey.isBlank()) repo.updateActiveApiKey("")
+        }
+    }
+
+    @Test fun assistantPreviewsTextBeforeOptionsAndRaisesTheComposerAboveTheKeyboard() {
+        val app = instrumentation.targetContext.applicationContext as FoodApp
+        val activity = instrumentation.startActivitySync(Intent(app, CalorieTargetActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as CalorieTargetActivity
+        val pipe = Pipe(8192)
+        pipe.source.timeout().timeout(20, TimeUnit.SECONDS)
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val response = object : ResponseBody() {
+                private val input = pipe.source.buffer()
+                override fun contentLength() = -1L
+                override fun contentType() = "text/event-stream".toMediaType()
+                override fun source() = input
+            }
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                .code(200).message("OK").body(response).build()
+        }.build()
+        val client = FoodRecognitionClient(httpClient = http)
+        val settings = AppSettings(apiPresets = listOf(ApiPreset(apiKey = "test", baseUrl = "https://example.test")))
+        val example = "早餐吃了两个鸡蛋和牛奶"
+        val output = pipe.sink.buffer()
+        fun emit(text: String) {
+            output.writeUtf8("data: {\"choices\":[{\"delta\":{\"content\":${JSONObject.quote(text)}}}]}\n\n").flush()
+        }
+        try {
+            instrumentation.runOnMainSync {
+                activity.setContent {
+                    FoodTheme {
+                        val thread: AssistantThread = viewModel {
+                            AssistantThread(app, client, java.io.File(app.cacheDir, "assistant-test"))
+                        }
+                        AssistantScreen(thread, viewModel(), viewModel(), settings,
+                            PaddingValues(vertical = 48.dp), rememberSharedScrollBehavior(),
+                            rememberLazyListState(), covered = false, onDishes = {}, onFood = {})
+                    }
+                }
+            }
+            waitForText(example)
+            val resting = waitFor("输入框", ::editable).bounds()
+            click(example)
+            waitFor("示例已填写且输入框上移") {
+                editable()?.takeIf { it.text?.toString() == example && it.bounds().bottom < resting.bottom }
+            }
+            click("发送")
+            waitForText("停止生成")
+            emit("""{"reply":"已整理""")
+            waitForText("已整理")
+            assertFalse(nodes(automation.rootInActiveWindow).any { it.matches("确认选择") })
+            emit("""两枚鸡蛋","summary":"两个鸡蛋和牛奶","ready":false,"question":{"prompt":"牛奶喝了多少？","options":["半杯","一杯"]}}""")
+            output.writeUtf8("data: [DONE]\n\n").flush()
+            waitForText("已整理两枚鸡蛋")
+            waitForText("牛奶喝了多少？")
+            click("一杯")
+            waitFor("可确认选项") { waitForText("确认选择").takeIf { it.isEnabled } }
+        } finally {
+            output.close()
+            instrumentation.runOnMainSync { activity.finish() }
+        }
+    }
 
     @Test fun planOptionConfirmIsVisibleAndDisabledUntilAnAnswerIsSelected() {
         val app = instrumentation.targetContext.applicationContext
@@ -274,6 +395,8 @@ class TargetPlanActivityTest {
             waitFor("复用后的标签") { editable()?.takeIf { it.text?.toString() == source.label } }
             assertEquals(original, repository.settings.first().targetPlan.days.getValue(today.toEpochDay()).day)
             enterText("临时训练日")
+            // The old edit value also labels a radio option in the next dialog.
+            waitFor("标签修改完成") { editable()?.takeIf { it.text?.toString() == "临时训练日" } }
             click("复用已有目标")
             click(source.label)
             click("取消")

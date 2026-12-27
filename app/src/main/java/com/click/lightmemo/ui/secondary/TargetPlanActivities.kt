@@ -61,6 +61,13 @@ private fun FoodApp.targetPlan(id: String): TargetPlanViewModel {
 }
 
 class CalorieTargetActivity : SecondarySettingsActivity() {
+    companion object {
+        fun browse(context: android.content.Context) {
+            context.startActivity(Intent(context, CalorieTargetActivity::class.java)
+                .putExtra("advancedTargets", true))
+        }
+    }
+
     override val pageTitle = "每日目标"
     override val headerBlurOverhang = 24.dp
     override val hasPageHeader = true

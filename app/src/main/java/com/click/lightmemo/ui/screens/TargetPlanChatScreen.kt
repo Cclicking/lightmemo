@@ -178,19 +178,24 @@ internal fun TrainingDatesScreen(
     padding: PaddingValues,
     scroll: SharedScrollBehavior,
     list: LazyListState,
+    showRange: Boolean,
     onConfirm: (Set<Long>) -> Unit,
 ) {
     val range = state.context.range
     var selected by rememberSaveable { mutableStateOf(state.trainingDays.toLongArray()) }
     PlanPageContent(padding, scroll, list) {
+        if (showRange) {
+            Text(range.start.shortRange(range.end), modifier = Modifier.padding(start = 12.dp),
+                style = MiuixTheme.textStyles.subtitle)
+        }
         TargetCalendar(range.start, null, CalendarDayMarks(
             selected.associateWith { "训练日" }, selectableDates = range.days, selectMarkedDates = true,
             kinds = selected.associateWith { PlanCalendarDayKind.Training },
             palette = palette,
-        )) {
+        ), showRange = showRange) {
             selected = if (it in selected) selected.filter { date -> date != it }.toLongArray() else selected + it
         }
-        if (selected.isNotEmpty()) {
+        if (!showRange && selected.isNotEmpty()) {
             PlanNote(selected.asIterable().dateList())
         }
         PlanButton(if (selected.isEmpty()) "没有训练日" else "确认训练日 · ${selected.size} 天",

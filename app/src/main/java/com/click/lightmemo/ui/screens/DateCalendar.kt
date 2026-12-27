@@ -98,6 +98,26 @@ internal fun PlanCalendarDayKind.color(palette: FoodPaletteColors): Color = when
     PlanCalendarDayKind.Rest -> palette.carbs
 }
 
+/** Show short plans as a single grid, including when they cross a week or month. */
+@Composable
+internal fun PlanRangeRows(
+    bounds: LongRange, selected: Long?, marks: CalendarDayMarks, onSelect: (Long) -> Unit,
+) {
+    val weeks = remember(bounds) {
+        val first = LocalDate.ofEpochDay(bounds.first)
+        val monday = bounds.first - (first.dayOfWeek.value - 1)
+        (monday..bounds.last step 7).map { week ->
+            List(7) { DayNutritionSummary(week + it, Nutrition()) }
+        }
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        weeks.forEach { week ->
+            WeekDateSelector(week, 1f, selectedEpochDay = selected, onSelect = onSelect,
+                selectionWeight = { if (it == selected) 1f else 0f }, dayMarks = marks)
+        }
+    }
+}
+
 @Composable
 private fun WeekDateSelector(
     days: List<DayNutritionSummary?>,

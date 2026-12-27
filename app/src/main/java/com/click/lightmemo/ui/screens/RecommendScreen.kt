@@ -73,7 +73,6 @@ import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import com.click.lightmemo.ui.components.GlassTabs
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -316,14 +315,6 @@ fun RecommendScreen(
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
             }
-        }
-        item {
-            // Keep the same SmallTitle inset and title-to-content rhythm as the other pages.
-            SmallTitle(
-                text = "今天吃什么",
-                modifier = Modifier.padding(horizontal = 16.dp),
-                insideMargin = PaddingValues(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 0.dp),
-            )
         }
         item {
             Box(

@@ -125,6 +125,7 @@ internal fun TargetPlanDetailsScreen(
     onChatReady: () -> Unit,
     onDayEdited: () -> Unit,
     onApplied: (Long) -> Unit,
+    showRange: Boolean = false,
 ) {
     val busy by viewModel.busy.collectAsState()
     val message by viewModel.message.collectAsState()
@@ -148,7 +149,7 @@ internal fun TargetPlanDetailsScreen(
             val state = chat
             if (state == null) PlanPageContent(padding, scroll, list) {
                 PlanButton("返回计划对话", onBack)
-            } else TrainingDatesScreen(state, settings.colorPalette.toComposeColors(), padding, scroll, list) {
+            } else TrainingDatesScreen(state, settings.colorPalette.toComposeColors(), padding, scroll, list, showRange) {
                 viewModel.selectTrainingDays(it)
                 onBack()
             }
@@ -197,7 +198,7 @@ internal fun TargetPlanDetailsScreen(
                     if (draft == null) {
                         PlanButton("返回修改", onBack)
                     } else {
-                        TargetPlanPreview(settings, draft, today, busy, onBack) { overwrite, enable ->
+                        TargetPlanPreview(settings, draft, today, busy, onBack, showRange) { overwrite, enable ->
                             viewModel.apply(draft, overwrite, enable) { onApplied(draft.days.minOf { it.epochDay }) }
                         }
                     }
@@ -299,6 +300,7 @@ private fun TargetPlanPreview(
     today: LocalDate,
     busy: Boolean,
     onCancel: () -> Unit,
+    showRange: Boolean,
     onApply: (Map<Long, SavedTargetDay>, Boolean) -> Unit,
 ) {
     val schedule = settings.targetPlan
@@ -319,14 +321,20 @@ private fun TargetPlanPreview(
         epoch in manualOverrides -> "覆盖手动安排"
         else -> "保留手动安排"
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = if (showRange) 12.dp else 0.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(draft.range.start.shortRange(draft.range.end), style = MiuixTheme.textStyles.subtitle,
-            modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        PlanNote(listOfNotNull(
-            "新增 $newCount".takeIf { newCount > 0 },
-            "覆盖 $overwriteCount".takeIf { overwriteCount > 0 },
-            "保留手动 $retained".takeIf { retained > 0 },
-        ).joinToString(" · "))
+            modifier = Modifier.weight(1f))
+        if (!showRange || overwriteCount > 0 || retained > 0) {
+            PlanNote(listOfNotNull(
+                "新增 $newCount".takeIf { newCount > 0 },
+                "覆盖 $overwriteCount".takeIf { overwriteCount > 0 },
+                "保留手动 $retained".takeIf { retained > 0 },
+            ).joinToString(" · "))
+        }
     }
     TargetCalendar(LocalDate.ofEpochDay(proposed.keys.min()), selected, CalendarDayMarks(
         marks = proposed.mapValues { (epoch, day) ->
@@ -340,7 +348,7 @@ private fun TargetPlanPreview(
             (preserved?.day ?: day).calendarDayKind()?.let { epoch to it }
         }.toMap(),
         palette = settings.colorPalette.toComposeColors(),
-    )) { selected = it }
+    ), showRange = showRange) { selected = it }
     val proposedDay = proposed[selected]
     val previous = existing[selected]
     val conflict = proposedDay != null && previous?.manuallyEdited == true
@@ -348,7 +356,11 @@ private fun TargetPlanPreview(
     val shown = if (keepManual) previous.day else proposedDay
     PlanCard {
         Text(LocalDate.ofEpochDay(selected).shortDate(), style = MiuixTheme.textStyles.subtitle)
-        PlanNote(if (proposedDay == null) "保留原有安排" else "${shown?.label} · ${changeLabel(selected)}")
+        PlanNote(when {
+            proposedDay == null -> "保留原有安排"
+            showRange && previous == null -> proposedDay.label
+            else -> "${shown?.label} · ${changeLabel(selected)}"
+        })
         DailyTargetFields(shown?.targets ?: settings.targetsForDate(selected))
         if (conflict) {
             val alternative = if (keepManual) proposedDay else previous.day

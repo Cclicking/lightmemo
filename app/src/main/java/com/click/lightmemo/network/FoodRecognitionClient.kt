@@ -38,6 +38,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 
 class RecognitionException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
+@Serializable
 data class FoodChatMessage(
     val text: String,
     val fromUser: Boolean,
@@ -66,6 +67,7 @@ data class ChatRequest(
     val max_tokens: Int,
     val thinking: ChatThinking? = null,
     val response_format: ChatResponseFormat? = null,
+    val stream: Boolean? = null,
 )
 
 @Serializable
@@ -186,6 +188,7 @@ class FoodRecognitionClient(
         model: String,
         history: List<FoodChatMessage>,
         mealType: String,
+        onPreview: ((String) -> Unit)? = null,
     ): FoodChatReply = withContext(Dispatchers.IO) {
         validateConfig(baseUrl, apiKey)
         require(history.isNotEmpty() && history.last().fromUser) { "请先描述吃了什么" }
@@ -211,20 +214,21 @@ class FoodRecognitionClient(
             textMessage(if (it.fromUser) "user" else "assistant", it.text + question)
         }
         structuredReply(baseUrl, apiKey, model, messages,
-            "请重新按系统要求输出完整 JSON。追问时 options 必须是 2 到 5 个不同的具体答案字符串。", ::parseFoodChatReply)
+            "请重新按系统要求输出完整 JSON。追问时 options 必须是 2 到 5 个不同的具体答案字符串。", onPreview, ::parseFoodChatReply)
     }
 
     // Retry only a malformed model answer. Transport and authentication failures propagate.
     private suspend fun <T> structuredReply(
         baseUrl: String, apiKey: String, model: String, messages: List<ChatMessage>,
-        correction: String, parse: (String) -> T,
+        correction: String, onPreview: ((String) -> Unit)? = null, parse: (String) -> T,
     ): T {
-        val first = complete(baseUrl, apiKey, model, messages, preferJson = true)
+        val first = complete(baseUrl, apiKey, model, messages, preferJson = true, onPreview = onPreview)
         return try {
             parse(first)
         } catch (_: RecognitionException) {
+            onPreview?.invoke("")
             val retry = messages + textMessage("user", correction)
-            parse(complete(baseUrl, apiKey, model, retry, preferJson = true))
+            parse(complete(baseUrl, apiKey, model, retry, preferJson = true, onPreview = onPreview))
         }
     }
 
@@ -257,6 +261,7 @@ class FoodRecognitionClient(
         context: String,
         history: List<Pair<Boolean, String>>,
         dayCount: Long,
+        onPreview: ((String) -> Unit)? = null,
     ): String = withContext(Dispatchers.IO) {
         validateConfig(preset.baseUrl, preset.apiKey)
         complete(preset.baseUrl, preset.apiKey, preset.model, buildList {
@@ -267,6 +272,7 @@ class FoodRecognitionClient(
             maxTokens = (dayCount * 100L + 500L).coerceIn(3000L, 32_000L).toInt(),
             requireCompleteReply = true,
             preferThinking = true,
+            onPreview = onPreview,
             preferJson = true,
         )
     }
@@ -597,6 +603,8 @@ class FoodRecognitionClient(
         throw RecognitionException("营养估算结果无效", e)
     }
 
+    private class StreamingUnsupported : Exception()
+
     private suspend fun complete(
         baseUrl: String,
         apiKey: String,
@@ -608,6 +616,7 @@ class FoodRecognitionClient(
         requireCompleteReply: Boolean = false,
         preferThinking: Boolean = false,
         preferJson: Boolean = false,
+        onPreview: ((String) -> Unit)? = null,
     ): String = measureRecognitionPhase(phase) {
         val url = (baseUrl.trimEnd('/') + "/chat/completions").toHttpUrl()
         val effectiveModel = model.trim().ifBlank { DEFAULT_API_MODEL }
@@ -623,6 +632,7 @@ class FoodRecognitionClient(
         val thinkingBudget = if (thinking?.type == "enabled") 8_000 else 0
         val chatRequest = ChatRequest(model = effectiveModel, messages = messages,
             temperature = 0.1, max_tokens = maxTokens + thinkingBudget, thinking = thinking,
+            stream = true.takeIf { onPreview != null },
             response_format = if (preferJson && officialDeepSeek) ChatResponseFormat("json_object") else null)
         val body = json.encodeToString(
             ChatRequest.serializer(),
@@ -655,7 +665,26 @@ class FoodRecognitionClient(
             httpClient.newCall(request).awaitResponse { response ->
                 metrics?.logEvent(RecognitionLogKind.HTTP_HEADERS, phase,
                     durationMs = elapsed(), request = call, httpStatus = response.code)
-                val raw = response.body?.string().orEmpty()
+                val responseBody = response.body
+                if (onPreview != null && response.isSuccessful && responseBody != null) {
+                    val source = responseBody.source()
+                    if (responseBody.contentType()?.subtype == "event-stream" ||
+                        source.peek().readUtf8Line()?.trimStart('\uFEFF', ' ')?.let {
+                            it.startsWith("data:") || it.startsWith(":") || it.startsWith("event:")
+                        } == true
+                    ) {
+                        val result = ChatStreamParser(onPreview).read(source)
+                        metrics?.logEvent(RecognitionLogKind.HTTP_BODY, phase,
+                            durationMs = elapsed(), request = call, httpStatus = response.code)
+                        return@awaitResponse result
+                    }
+                }
+                val raw = responseBody?.string().orEmpty()
+                if (onPreview != null && response.code in setOf(400, 422, 501) &&
+                    Regex("stream|流式", RegexOption.IGNORE_CASE).containsMatchIn(raw) &&
+                    Regex("unsupported|not supported|does not support|unknown parameter|must be false|不支持", RegexOption.IGNORE_CASE)
+                        .containsMatchIn(raw)
+                ) throw StreamingUnsupported()
                 val bodyElapsed = elapsed()
                 if (metrics?.loggingEnabled == true) {
                     // Parse only optional numeric metadata. Never retain model content in diagnostics.
@@ -679,6 +708,9 @@ class FoodRecognitionClient(
                 }
                 chatContent(raw, requireCompleteReply)
             }
+        } catch (_: StreamingUnsupported) {
+            complete(baseUrl, apiKey, model, messages, nutritionEstimate, phase, maxTokens,
+                requireCompleteReply, preferThinking, preferJson)
         } catch (error: Exception) {
             metrics?.logEvent(RecognitionLogKind.HTTP_ERROR, phase,
                 durationMs = elapsed(), request = call, error = error.logCategory())

@@ -182,6 +182,7 @@ internal fun TargetCalendar(
     initial: LocalDate,
     selected: Long?,
     marks: CalendarDayMarks,
+    showRange: Boolean = false,
     onSelect: (Long) -> Unit,
 ) {
     var anchorDay by rememberSaveable { mutableStateOf(initial.toEpochDay()) }
@@ -198,7 +199,21 @@ internal fun TargetCalendar(
         anchorDay = moved.toEpochDay().coerceIn(bounds)
     }
     Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(top = 6.dp, bottom = 8.dp)) {
-        DateCalendar(
+        @Composable
+        fun Weekdays() {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                listOf("一", "二", "三", "四", "五", "六", "日").forEach { day ->
+                    Text(day, modifier = Modifier.weight(1f), textAlign = TextAlign.Center,
+                        style = MiuixTheme.textStyles.footnote2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                }
+            }
+        }
+        if (showRange && bounds.last - bounds.first in 0L..30L) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Weekdays()
+                PlanRangeRows(bounds, selected, marks, onSelect)
+            }
+        } else DateCalendar(
             days = emptyList(), target = 1f, selectedEpochDay = selected,
             expanded = expanded, anchor = anchor, onMove = ::move,
             onSelect = onSelect, canMovePrevious = canMovePrevious, canMoveNext = canMoveNext,
@@ -225,12 +240,7 @@ internal fun TargetCalendar(
                         iconModifier = Modifier.graphicsLayer { rotationZ = 90f - 180f * expansion.value },
                     )
                 }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    listOf("一", "二", "三", "四", "五", "六", "日").forEach { day ->
-                        Text(day, modifier = Modifier.weight(1f), textAlign = TextAlign.Center,
-                            style = MiuixTheme.textStyles.footnote2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                    }
-                }
+                Weekdays()
             },
         )
         if (!marks.selectMarkedDates && marks.kinds.isNotEmpty()) {

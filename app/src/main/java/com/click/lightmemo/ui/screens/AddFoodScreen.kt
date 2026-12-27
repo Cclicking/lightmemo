@@ -62,6 +62,34 @@ private fun stepOrder(step: AddStep): Int = when (step) {
 }
 
 @Composable
+internal fun rememberNotificationPermissionAction(): (() -> Unit) -> Unit {
+    val context = LocalContext.current
+    var pendingRecognitionAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) {
+        val action = pendingRecognitionAction
+        pendingRecognitionAction = null
+        action?.invoke()
+    }
+
+    return fun(action: () -> Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingRecognitionAction = action
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            action()
+        }
+    }
+}
+
+@Composable
 fun AddFoodRoute(
     viewModel: AddFoodViewModel,
     contentPadding: PaddingValues,
@@ -103,29 +131,7 @@ fun AddFoodRoute(
     var cameraUriString by rememberSaveable { mutableStateOf<String?>(null) }
     val cameraUri = cameraUriString?.let(Uri::parse)
     var cameraPermissionDenied by remember { mutableStateOf(false) }
-    var pendingRecognitionAction by remember { mutableStateOf<(() -> Unit)?>(null) }
-
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) {
-        val action = pendingRecognitionAction
-        pendingRecognitionAction = null
-        action?.invoke()
-    }
-
-    fun withNotificationPermission(action: () -> Unit) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS,
-            ) != PackageManager.PERMISSION_GRANTED
-        ) {
-            pendingRecognitionAction = action
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            action()
-        }
-    }
+    val withNotificationPermission = rememberNotificationPermissionAction()
 
     val galleryLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia(),

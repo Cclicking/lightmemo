@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+@kotlinx.serialization.Serializable
 internal data class PlanChatMessage(
     val text: String,
     val fromUser: Boolean,
@@ -55,9 +56,14 @@ internal data class PlanChatState(
 
 internal class TargetPlanViewModel(
     app: Application,
-    private val complete: suspend (ApiPreset, String, List<Pair<Boolean, String>>, Long) -> String,
+    private val complete: (suspend (ApiPreset, String, List<Pair<Boolean, String>>, Long) -> String)?,
 ) : AndroidViewModel(app) {
-    constructor(app: Application) : this(app, (app as FoodApp).recognitionClient::completeTargetPlanChat)
+    constructor(app: Application) : this(app, null)
+
+    // Only the assistant opts in. Standalone plan screens keep their existing request path.
+    private var streamReplies = false
+    private val _preview = MutableStateFlow("")
+    val preview = _preview.asStateFlow()
 
     private val foodApp = app as FoodApp
     private val repository = foodApp.settingsRepository
@@ -80,16 +86,41 @@ internal class TargetPlanViewModel(
 
     fun clearMessage() { _message.value = null }
 
-    fun startChat(range: TargetPlanRange, onReady: () -> Unit) = perform {
+    fun startChat(range: TargetPlanRange, onReady: () -> Unit) = startChat(range, false, onReady)
+
+    fun startChat(range: TargetPlanRange, streaming: Boolean, onReady: () -> Unit) = perform {
         val settings = repository.settings.first()
         require(settings.isRecognitionConfigured) { "请先配置识别 API" }
         val context = loadContext(range, includeProfile = true, settings = settings)
         replyJob?.cancel()
+        streamReplies = streaming
         provider = settings.activePreset
         confirmedTraining = null
         requiredForReply = null
         _chat.value = PlanChatState(context, settings.activePreset.name)
         onReady()
+    }
+
+    fun resetConversation() {
+        replyJob?.cancel()
+        _preview.value = ""
+        _chat.value = null
+        clearMessage()
+        provider = null
+        confirmedTraining = null
+        requiredForReply = null
+    }
+
+    fun resumeMessages(messages: List<PlanChatMessage>) {
+        val current = _chat.value ?: return
+        val draft = messages.lastOrNull { it.draft != null }?.draft
+            ?.takeIf { it.range == current.context.range }
+        _chat.value = current.copy(
+            messages = messages, draft = draft,
+            trainingDays = draft?.days?.filter { it.isTrainingDay }?.mapTo(mutableSetOf()) { it.epochDay }
+                ?: current.trainingDays,
+            error = if (messages.lastOrNull()?.fromUser == true) "上次回复未完成" else null,
+        )
     }
 
     fun updateInput(text: String) {
@@ -128,6 +159,7 @@ internal class TargetPlanViewModel(
         val activeProvider = provider ?: return
         if (state.sending || state.messages.lastOrNull()?.fromUser != true) return
         val trainingConstraint = requiredForReply
+        _preview.value = ""
         _chat.value = state.copy(sending = true, error = null)
         replyJob = viewModelScope.launch {
             try {
@@ -144,14 +176,23 @@ internal class TargetPlanViewModel(
                 }
                 val summary = state.context.summary()
                 val dayCount = range.days.last - range.days.first + 1
+                val job = coroutineContext[Job]!!
+                suspend fun request(messages: List<Pair<Boolean, String>>): String {
+                    _preview.value = ""
+                    return complete?.invoke(preset, summary, messages, dayCount)
+                        ?: foodApp.recognitionClient.completeTargetPlanChat(preset, summary, messages, dayCount,
+                            onPreview = if (streamReplies) { value ->
+                                if (job.isActive) _preview.value = value
+                            } else null)
+                }
                 val reply = try {
-                    parseTargetPlanReply(complete(preset, summary, history, dayCount), range, trainingConstraint)
+                    parseTargetPlanReply(request(history), range, trainingConstraint)
                 } catch (_: TargetPlanReplyFormatException) {
                     ensureActive()
                     val retryMessage = history.last().second +
                         "\n\n请重新回答上面的请求。直接返回一个完整的 JSON 对象，说明写在 reply 字段中。"
                     val retryHistory = history.dropLast(1) + (true to retryMessage)
-                    parseTargetPlanReply(complete(preset, summary, retryHistory, dayCount), range, trainingConstraint)
+                    parseTargetPlanReply(request(retryHistory), range, trainingConstraint)
                 }
                 ensureActive()
                 val training = reply.draft?.days?.filter { it.isTrainingDay }?.mapTo(mutableSetOf()) { it.epochDay }
@@ -166,12 +207,15 @@ internal class TargetPlanViewModel(
             } catch (error: Exception) {
                 ensureActive()
                 _chat.update { it?.copy(sending = false, error = error.message ?: "生成失败，请重试") }
+            } finally {
+                if (replyJob == coroutineContext[Job]) _preview.value = ""
             }
         }
     }
 
     fun cancelReply() {
         replyJob?.cancel()
+        _preview.value = ""
         _chat.update { state ->
             state?.takeIf { it.sending }?.copy(sending = false, error = "已取消生成，可重试回复") ?: state
         }

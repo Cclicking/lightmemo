@@ -88,6 +88,20 @@ class AddFoodViewModel(app: Application) : AndroidViewModel(app) {
 
     private var chatJob: Job? = null
 
+    fun restoreAssistantMeal(messages: List<FoodChatMessage>, summary: String, ready: Boolean) {
+        val state = _uiState.value
+        if (state.step != AddStep.Chat && (state.step != AddStep.PickSource || messages.isEmpty())) return
+        if (state.recognizing || state.saving) return
+        chatJob?.cancel()
+        _uiState.value = state.copy(
+            step = if (messages.isEmpty()) AddStep.PickSource else AddStep.Chat,
+            targetDateEpochDay = LocalDate.now().toEpochDay(),
+            chatInput = "", chatMessages = messages, chatSummary = summary,
+            chatReady = ready, chatSending = false, chatError = null, chatAddingFood = false,
+            secondaryHasContent = messages.isNotEmpty(), showLeaveConfirm = false,
+        )
+    }
+
     fun openFoodChat() {
         if (_uiState.value.recognizing || _uiState.value.saving) return
         chatJob?.cancel()

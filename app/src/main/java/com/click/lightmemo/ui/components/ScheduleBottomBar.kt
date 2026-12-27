@@ -111,11 +111,11 @@ internal fun ScheduleBottomBar(
                 LiquidBottomTab({ onSelect(2) }) {
                     Image(
                         modifier = Modifier.size(24.dp),
-                        imageVector = AppIcons.recommend,
+                        imageVector = AppIcons.assistant,
                         contentDescription = null,
                         colorFilter = ColorFilter.tint(iconTint),
                     )
-                    Text("推荐", fontSize = 11.sp, color = iconTint)
+                    Text("助手", fontSize = 11.sp, color = iconTint)
                 }
             }
             addButton()

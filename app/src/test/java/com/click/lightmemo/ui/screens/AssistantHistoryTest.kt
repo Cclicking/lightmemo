@@ -1,0 +1,136 @@
+package com.click.lightmemo.ui.screens
+
+import androidx.lifecycle.viewModelScope
+import androidx.test.core.app.ApplicationProvider
+import com.click.lightmemo.FoodApp
+import com.click.lightmemo.data.TargetPlanRange
+import com.click.lightmemo.viewmodel.TargetPlanViewModel
+import java.io.File
+import java.time.LocalDate
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = FoodApp::class)
+class AssistantHistoryTest {
+    @Test fun restoresLegacyThreadAndLocksSwitchingUntilCancellation() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<FoodApp>()
+        app.settingsRepository.updateActiveApiKey("test-key")
+        val history = File(app.noBackupFilesDir, "assistant").apply { mkdirs() }
+        File(history, "old.json").writeText(
+            "早餐\n" + """{"turns":[{"food":{"text":"早餐","fromUser":true}},{"food":{"text":"已整理","fromUser":false}},{"plan":{"text":"做计划","fromUser":true}}],"foodCount":2,"planCount":1,"summary":"牛奶","ready":true,"planning":true}"""
+        )
+        Dispatchers.setMain(Dispatchers.Unconfined)
+        val started = CompletableDeferred<Unit>()
+        val plan = TargetPlanViewModel(app) { _, _, _, _ ->
+            started.complete(Unit)
+            awaitCancellation()
+        }
+        val thread = AssistantThread(app)
+        val observer = launch(Dispatchers.Unconfined) { thread.observe(plan) }
+        try {
+            withTimeout(15_000) {
+                thread.select("old", plan)
+                while (thread.loading) delay(10)
+                assertEquals("old", thread.id)
+                assertEquals("牛奶", thread.summary)
+                assertTrue(thread.ready)
+                assertEquals(3, thread.turns.size)
+                val day = LocalDate.now().plusDays(1)
+                plan.startChat(TargetPlanRange(day, day), streaming = true) {
+                    plan.resumeMessages(thread.resumePlan())
+                    plan.send("继续")
+                }
+                started.await()
+                thread.select(null, plan)
+                assertEquals("old", thread.id)
+                assertEquals(listOf("早餐", "已整理", "做计划", "继续"), thread.turns.map { it.text })
+                plan.cancelReply()
+                assertFalse(plan.chat.value!!.sending)
+                assertTrue(plan.preview.value.isEmpty())
+                plan.busy.first { !it }
+                thread.select(null, plan)
+                assertNotEquals("old", thread.id)
+                assertTrue(thread.turns.isEmpty())
+                assertTrue(thread.summary.isEmpty())
+                thread.select("old", plan)
+                while (thread.loading) delay(10)
+                assertEquals(4, thread.turns.size)
+                assertEquals("继续", thread.turns.last().text)
+            }
+        } finally {
+            observer.cancel()
+            thread.viewModelScope.cancel()
+            plan.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test fun planAnswersResumeInChatWithoutDuplicatingRequestsOrTurns(): Unit = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<FoodApp>()
+        app.settingsRepository.updateActiveApiKey("test-key")
+        val settings = app.settingsRepository.settings.first()
+        Dispatchers.setMain(Dispatchers.Unconfined)
+        val requests = mutableListOf<Long>()
+        val plan = TargetPlanViewModel(app) { _, _, _, days ->
+            requests.add(days)
+            """{"reply":"我们来确认运动安排。","question":{"prompt":"一周通常训练几天？","options":["两天","三天"],"selectTrainingDays":true}}"""
+        }
+        val thread = AssistantThread(app)
+        val observer = launch(Dispatchers.Unconfined) { thread.observe(plan) }
+        try {
+            withTimeout(15_000) {
+                suspend fun reopen() {
+                    val id = thread.id
+                    thread.select(null, plan)
+                    while (thread.loading) delay(10)
+                    assertTrue(thread.turns.isEmpty())
+                    thread.select(id, plan)
+                    while (thread.loading || plan.busy.value) delay(10)
+                    assertEquals(id, thread.id)
+                }
+                thread.send("制定计划", settings, plan)
+                assertNotNull(thread.pendingDates)
+                reopen()
+                assertNotNull(thread.pendingDates)
+                thread.send("不行", settings, plan)
+                assertTrue(requests.isEmpty())
+                assertEquals(4, thread.turns.size)
+                thread.send("明天开始，减脂一周", settings, plan)
+                plan.chat.first { it?.messages?.size == 6 && !it.sending }
+                while (thread.turns.size < 6 || plan.busy.value) delay(10)
+                assertNull(thread.pendingDates)
+                assertEquals(listOf(7L), requests)
+                val previous = thread.turns.toList()
+                reopen()
+                assertEquals(previous, thread.turns.toList())
+                assertEquals(6, plan.chat.value!!.messages.size)
+                assertEquals(listOf(7L), requests)
+                thread.send("改成两周", settings, plan)
+                plan.chat.first { it?.messages?.size == 8 && !it.sending }
+                while (thread.turns.size < 8 || plan.busy.value) delay(10)
+                assertEquals(listOf(7L, 14L), requests)
+                assertEquals(8, thread.turns.size)
+                thread.select(null, plan)
+                thread.send("制定计划", settings, plan)
+                thread.send("取消", settings, plan)
+                assertNull(thread.pendingDates)
+                assertFalse(thread.planning)
+                assertEquals(listOf(7L, 14L), requests)
+            }
+        } finally {
+            observer.cancel()
+            thread.viewModelScope.cancel()
+            plan.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+}

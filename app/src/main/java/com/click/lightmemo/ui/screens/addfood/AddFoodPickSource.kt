@@ -149,7 +149,7 @@ internal fun PickSourceContent(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("本餐说明", style = MiuixTheme.textStyles.body1, fontWeight = FontWeight.Medium)
-                    Spacer(Modifier.width(32.dp))
+                    Spacer(Modifier.width(12.dp))
                     MealTagRow(
                         selectedTags = selectedTags,
                         onToggle = onToggleTag,
@@ -196,6 +196,7 @@ internal fun PickSourceContent(
         // 分隔后的录入方式：与备注更贴近
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             MethodButton(
+                compact = true,
                 icon = {
                     Icon(
                         painter = painterResource(R.drawable.ic_camera_from_camera_svg),
@@ -208,18 +209,21 @@ internal fun PickSourceContent(
                 onClick = onCamera,
             )
             MethodButton(
+                compact = true,
                 icon = { Icon(MiuixIcons.Os4.Photos, contentDescription = null) },
                 label = "从相册选择",
                 enabled = configured && !recognizing,
                 onClick = onGallery,
             )
             MethodButton(
+                compact = true,
                 icon = { Icon(MiuixIcons.Os4.Edit, contentDescription = null) },
                 label = "文字录入",
                 enabled = !recognizing,
                 onClick = onManual,
             )
             MethodButton(
+                compact = true,
                 icon = { Icon(MiuixIcons.Os4.FavoritesFill, contentDescription = null) },
                 label = "预设",
                 enabled = !recognizing,
@@ -233,6 +237,7 @@ internal fun PickSourceContent(
             onRetry = onRetryRecognition,
         )
         MethodButton(
+            compact = true,
             icon = { Icon(MiuixIcons.Os4.AiScan, contentDescription = null) },
             label = "智能识别",
             enabled = !recognizing,

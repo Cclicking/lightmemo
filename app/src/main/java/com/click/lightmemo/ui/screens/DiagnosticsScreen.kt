@@ -130,7 +130,7 @@ fun DiagnosticsScreen(viewModel: DiagnosticsViewModel, contentPadding: PaddingVa
         }
         item {
             DiagnosticSection("推荐操作") {
-                DiagnosticRow("打开推荐页", "${totals.recommendationOpenCount} 次")
+                DiagnosticRow("打开「吃什么」", "${totals.recommendationOpenCount} 次")
                 DiagnosticRow("完成抽选", "${totals.recommendationDrawCount} 次")
                 DiagnosticRow("喜欢", "${totals.recommendationLikeCount} 次")
                 DiagnosticRow("换一个", "${totals.recommendationSkipCount} 次")

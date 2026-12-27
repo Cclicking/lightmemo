@@ -1,5 +1,8 @@
 package com.click.lightmemo.ui.screens
 
+import androidx.compose.animation.*
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -241,6 +244,7 @@ internal fun AssistantChatInput(
     modifier: Modifier = Modifier,
     floating: Boolean = false,
     onStop: (() -> Unit)? = null,
+    animateAction: Boolean = false,
 ) {
     val canSend = onStop == null && enabled && input.isNotBlank()
     val actionEnabled = canSend || onStop != null
@@ -279,16 +283,28 @@ internal fun AssistantChatInput(
                     ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (onStop != null) {
-                        Box(Modifier.size(9.dp).background(
-                            MiuixTheme.colorScheme.onSurfaceVariantSummary, RoundedCornerShape(2.dp),
-                        ))
-                    } else {
-                        Icon(painter = painterResource(R.drawable.ic_chat_send),
-                            contentDescription = "发送",
-                            tint = MiuixTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(14.dp))
+                    @Composable
+                    fun actionIcon(stopping: Boolean) {
+                        if (stopping) {
+                            Box(Modifier.size(9.dp).background(
+                                MiuixTheme.colorScheme.onSurfaceVariantSummary, RoundedCornerShape(2.dp),
+                            ))
+                        } else {
+                            Icon(painter = painterResource(R.drawable.ic_chat_send),
+                                contentDescription = "发送", tint = MiuixTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(14.dp))
+                        }
                     }
+                    if (animateAction) {
+                        AnimatedContent(
+                            targetState = onStop != null,
+                            transitionSpec = {
+                                (scaleIn(tween(160)) + fadeIn(tween(160))) togetherWith
+                                    (scaleOut(tween(160)) + fadeOut(tween(160)))
+                            },
+                            contentAlignment = Alignment.Center, label = "sendOrStop",
+                        ) { actionIcon(it) }
+                    } else actionIcon(onStop != null)
                 }
             }
         }),
@@ -306,6 +322,7 @@ internal fun ChatBubble(
     onOption: (String) -> Unit = {},
     onCustomInput: () -> Unit = {},
     spacedMessageText: Boolean = false,
+    animateQuestion: Boolean = false,
 ) {
     val bodyStyle = MiuixTheme.textStyles.body1
     val messageStyle = if (spacedMessageText) bodyStyle.withChatSpacing() else bodyStyle
@@ -323,59 +340,61 @@ internal fun ChatBubble(
             if (question != null) {
                 val questionStyle = bodyStyle.withChatSpacing()
                 var selectedOption by rememberSaveable(question, answerOptions) { mutableStateOf<String?>(null) }
-                Card(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp,
-                    insideMargin = PaddingValues(12.dp)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val canConfirm = optionsEnabled && selectedOption != "自行输入" && selectedOption in answerOptions
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(question, modifier = Modifier.weight(1f), style = questionStyle)
-                            IconButton(
-                                onClick = { selectedOption?.let(onOption) },
-                                enabled = canConfirm,
-                                minWidth = 44.dp,
-                                minHeight = 44.dp,
-                                cornerRadius = 22.dp,
-                                modifier = Modifier.semantics {
-                                    contentDescription = "确认选择"
-                                    if (!canConfirm) disabled()
-                                },
-                            ) {
-                                Icon(MiuixIcons.Os4.Ok, contentDescription = null, modifier = Modifier.size(18.dp),
-                                    tint = if (canConfirm) MiuixTheme.colorScheme.primary
-                                    else MiuixTheme.colorScheme.disabledOnSurface)
-                            }
-                        }
-                        Column(Modifier.fillMaxWidth()) {
-                            (answerOptions + "自行输入").forEach { option ->
-                                val interactionSource = remember { MutableInteractionSource() }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
-                                        .toggleable(
-                                            value = selectedOption == option,
-                                            enabled = optionsEnabled,
-                                            interactionSource = interactionSource,
-                                            indication = null,
-                                            role = Role.Checkbox,
-                                            onValueChange = { checked ->
-                                                selectedOption = option.takeIf { checked }
-                                                if (checked && option == "自行输入") onCustomInput()
-                                            },
-                                        )
-                                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ReplyEntrance(animateQuestion) {
+                    Card(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp,
+                        insideMargin = PaddingValues(12.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            val canConfirm = optionsEnabled && selectedOption != "自行输入" && selectedOption in answerOptions
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(question, modifier = Modifier.weight(1f), style = questionStyle)
+                                IconButton(
+                                    onClick = { selectedOption?.let(onOption) },
+                                    enabled = canConfirm,
+                                    minWidth = 44.dp,
+                                    minHeight = 44.dp,
+                                    cornerRadius = 22.dp,
+                                    modifier = Modifier.semantics {
+                                        contentDescription = "确认选择"
+                                        if (!canConfirm) disabled()
+                                    },
                                 ) {
-                                    Checkbox(state = if (selectedOption == option) ToggleableState.On else ToggleableState.Off,
-                                        onClick = null,
-                                        enabled = optionsEnabled,
-                                        modifier = Modifier.clearAndSetSemantics {}.scale(0.72f))
-                                    Text(
-                                        option,
-                                        modifier = Modifier.weight(1f).fadeOnPress(interactionSource),
-                                        style = questionStyle,
-                                        color = if (optionsEnabled) MiuixTheme.colorScheme.onSurface
-                                        else MiuixTheme.colorScheme.disabledOnSurface,
-                                    )
+                                    Icon(MiuixIcons.Os4.Ok, contentDescription = null, modifier = Modifier.size(18.dp),
+                                        tint = if (canConfirm) MiuixTheme.colorScheme.primary
+                                        else MiuixTheme.colorScheme.disabledOnSurface)
+                                }
+                            }
+                            Column(Modifier.fillMaxWidth()) {
+                                (answerOptions + "自行输入").forEach { option ->
+                                    val interactionSource = remember { MutableInteractionSource() }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                                            .toggleable(
+                                                value = selectedOption == option,
+                                                enabled = optionsEnabled,
+                                                interactionSource = interactionSource,
+                                                indication = null,
+                                                role = Role.Checkbox,
+                                                onValueChange = { checked ->
+                                                    selectedOption = option.takeIf { checked }
+                                                    if (checked && option == "自行输入") onCustomInput()
+                                                },
+                                            )
+                                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Checkbox(state = if (selectedOption == option) ToggleableState.On else ToggleableState.Off,
+                                            onClick = null,
+                                            enabled = optionsEnabled,
+                                            modifier = Modifier.clearAndSetSemantics {}.scale(0.72f))
+                                        Text(
+                                            option,
+                                            modifier = Modifier.weight(1f).fadeOnPress(interactionSource),
+                                            style = questionStyle,
+                                            color = if (optionsEnabled) MiuixTheme.colorScheme.onSurface
+                                            else MiuixTheme.colorScheme.disabledOnSurface,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -386,7 +405,16 @@ internal fun ChatBubble(
     }
 }
 
-private fun TextStyle.withChatSpacing() = copy(
+@Composable
+internal fun ReplyEntrance(animate: Boolean, content: @Composable () -> Unit) {
+    val visible = remember { MutableTransitionState(!animate).apply { targetState = true } }
+    AnimatedVisibility(
+        visibleState = visible,
+        enter = fadeIn(tween(240)) + expandVertically(tween(240), expandFrom = Alignment.Top),
+    ) { content() }
+}
+
+internal fun TextStyle.withChatSpacing() = copy(
     letterSpacing = 0.35.sp,
     lineHeight = if (lineHeight.isSpecified) lineHeight * 1.10f else fontSize * 1.42f,
 )
