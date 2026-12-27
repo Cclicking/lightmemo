@@ -1,5 +1,6 @@
 package com.click.lightmemo.ui.screens
 
+import com.click.lightmemo.ui.components.AppSymbols
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -75,11 +76,6 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Add
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.Info
-import top.yukonga.miuix.kmp.icon.extended.Ok
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val DetailDateFormatter = DateTimeFormatter.ofPattern("M月d日", Locale.SIMPLIFIED_CHINESE)
@@ -916,11 +912,11 @@ private fun AdviceGlyphIcon(glyph: AdviceGlyph, color: Color) {
     }
     Icon(
         imageVector = when (glyph) {
-            AdviceGlyph.ADD -> MiuixIcons.Add
-            AdviceGlyph.UP, AdviceGlyph.DOWN -> MiuixIcons.Back
-            AdviceGlyph.ALERT -> MiuixIcons.Info
-            AdviceGlyph.CHECK -> MiuixIcons.Ok
-            AdviceGlyph.DOT -> MiuixIcons.Info
+            AdviceGlyph.ADD -> AppSymbols.Add
+            AdviceGlyph.UP, AdviceGlyph.DOWN -> AppSymbols.Back
+            AdviceGlyph.ALERT -> AppSymbols.Info
+            AdviceGlyph.CHECK -> AppSymbols.Ok
+            AdviceGlyph.DOT -> AppSymbols.Info
         },
         contentDescription = null,
         modifier = Modifier.size(18.dp).rotate(rotation),

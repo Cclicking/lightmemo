@@ -1,5 +1,6 @@
 package com.click.lightmemo.ui.screens
 
+import com.click.lightmemo.ui.components.AppSymbols
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -75,8 +76,6 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import com.click.lightmemo.ui.components.GlassTabs
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Ok
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val DishCardWidth = 104.dp
@@ -560,7 +559,7 @@ private fun RecommendationCard(
                     verticalAlignment = Alignment.Top,
                 ) {
                     Icon(
-                        imageVector = MiuixIcons.Ok,
+                        imageVector = AppSymbols.Ok,
                         contentDescription = null,
                         modifier = Modifier
                             .size(16.dp)

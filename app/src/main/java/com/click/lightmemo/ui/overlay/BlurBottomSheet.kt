@@ -409,10 +409,7 @@ private fun BlurBottomSheetContent(
                                 sheetContentBackdropHolder?.value = sheetContentBackdrop
                             }
 
-                            val controlsBackdrop = rememberControlsBackdrop {
-                                drawRect(sheetBackdropColor)
-                                drawContent()
-                            }
+                            val controlsBackdrop = rememberControlsBackdrop { drawRect(sheetBackdropColor) }
                             val controlsEnabled = glassControlsMaterialEnabled()
                             Box(
                                 modifier = Modifier

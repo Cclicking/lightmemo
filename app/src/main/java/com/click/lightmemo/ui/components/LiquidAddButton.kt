@@ -31,8 +31,6 @@ import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Add
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -65,7 +63,7 @@ fun LiquidAddButton(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = MiuixIcons.Demibold.Add,
+                imageVector = AppSymbols.Add,
                 contentDescription = "记录食物",
                 modifier = Modifier.size(24.dp),
                 tint = Color.White.copy(0.92f),
@@ -125,7 +123,7 @@ fun LiquidAddButton(
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = MiuixIcons.Demibold.Add,
+            imageVector = AppSymbols.Add,
             contentDescription = "记录食物",
             modifier = Modifier.size(24.dp),
             tint = Color.White.copy(0.92f),

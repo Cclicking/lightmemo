@@ -1,5 +1,6 @@
 package com.click.lightmemo.ui.screens
 
+import com.click.lightmemo.ui.components.AppSymbols
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -17,9 +18,6 @@ import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Months
-import top.yukonga.miuix.kmp.icon.extended.Notes
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val quantity = Regex("""^(.+?)\s*((?:约\s*)?\d+(?:\.\d+)?\s*(?:毫升|克|千克|毫克|升|ml|kg|g|个|枚|杯|份|片|碗|勺|块|根|盒|袋|瓶|条|颗))$""", RegexOption.IGNORE_CASE)
@@ -83,7 +81,7 @@ internal fun AssistantMealCard(
     val amountColor = if (colors.onSurface.luminance() > 0.5f) lerp(colors.primary, colors.onSurface, 0.32f)
         else colors.primary
     PlanCard {
-        CardHeading(MiuixIcons.Notes, "本餐食物")
+        CardHeading(AppSymbols.Notes, "本餐食物")
         CardContent {
             rows.forEach { (name, amount) ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -106,7 +104,7 @@ internal fun AssistantMealCard(
 internal fun AssistantTrainingButton(onClick: () -> Unit) {
     Button(onClick = onClick, minHeight = 42.dp, insideMargin = PaddingValues(14.dp, 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(MiuixIcons.Months, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(AppSymbols.Months, contentDescription = null, modifier = Modifier.size(18.dp))
             Text("选择训练日", style = MiuixTheme.textStyles.body2)
         }
     }
@@ -120,7 +118,7 @@ internal fun AssistantPlanCard(draft: TargetPlanDraft, onTraining: () -> Unit, o
     val trained = days.count { it.isTrainingDay }
     val average = (days.sumOf { it.caloriesKcal.toDouble() } / days.size).roundToInt()
     PlanCard {
-        CardHeading(MiuixIcons.Months, "饮食计划", range.start.shortRange(range.end))
+        CardHeading(AppSymbols.Months, "饮食计划", range.start.shortRange(range.end))
         CardContent {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 @Composable

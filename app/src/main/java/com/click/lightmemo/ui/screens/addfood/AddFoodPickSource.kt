@@ -1,5 +1,6 @@
 package com.click.lightmemo.ui.screens
 
+import com.click.lightmemo.ui.components.AppSymbols
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -37,12 +38,6 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Scan
-import top.yukonga.miuix.kmp.icon.extended.Edit
-import top.yukonga.miuix.kmp.icon.extended.FavoritesFill
-import top.yukonga.miuix.kmp.icon.extended.Image
-import top.yukonga.miuix.kmp.icon.extended.Photos
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 
@@ -208,19 +203,19 @@ internal fun PickSourceContent(
                 onClick = onCamera,
             )
             MethodButton(
-                icon = { Icon(MiuixIcons.Photos, contentDescription = null) },
+                icon = { Icon(AppSymbols.Photos, contentDescription = null) },
                 label = "从相册选择",
                 enabled = configured && !recognizing,
                 onClick = onGallery,
             )
             MethodButton(
-                icon = { Icon(MiuixIcons.Edit, contentDescription = null) },
+                icon = { Icon(AppSymbols.Edit, contentDescription = null) },
                 label = "文字录入",
                 enabled = !recognizing,
                 onClick = onManual,
             )
             MethodButton(
-                icon = { Icon(MiuixIcons.FavoritesFill, contentDescription = null) },
+                icon = { Icon(AppSymbols.FavoritesFill, contentDescription = null) },
                 label = "预设",
                 enabled = !recognizing,
                 onClick = onPreset,
@@ -233,7 +228,7 @@ internal fun PickSourceContent(
             onRetry = onRetryRecognition,
         )
         MethodButton(
-            icon = { Icon(MiuixIcons.Scan, contentDescription = null) },
+            icon = { Icon(AppSymbols.AiScan, contentDescription = null) },
             label = "智能识别",
             enabled = !recognizing,
             onClick = onFoodChat,

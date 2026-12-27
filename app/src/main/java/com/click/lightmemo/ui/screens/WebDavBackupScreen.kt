@@ -1,5 +1,6 @@
 package com.click.lightmemo.ui.screens
 
+import com.click.lightmemo.ui.components.AppSymbols
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,10 +61,6 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Download
-import top.yukonga.miuix.kmp.icon.extended.Settings
-import top.yukonga.miuix.kmp.icon.extended.UploadCloud
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -113,19 +110,19 @@ internal fun WebDavBackupScreen(
                 Column {
                     PlanAction(
                         title = stringResource(R.string.webdav_backup_now),
-                        icon = MiuixIcons.UploadCloud,
+                        icon = AppSymbols.UploadCloud,
                         enabled = enabled && connection != null,
                         onClick = backup::backup,
                     )
                     PlanAction(
                         title = stringResource(R.string.webdav_restore_from_backup),
-                        icon = MiuixIcons.Download,
+                        icon = AppSymbols.Download,
                         enabled = enabled && preferences.connection != null,
                         onClick = onRestore,
                     )
                     PlanAction(
                         title = stringResource(R.string.webdav_settings),
-                        icon = MiuixIcons.Settings,
+                        icon = AppSymbols.Settings,
                         enabled = enabled,
                         onClick = onSettings,
                     )

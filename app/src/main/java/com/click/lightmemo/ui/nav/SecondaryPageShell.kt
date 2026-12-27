@@ -1,5 +1,6 @@
 package com.click.lightmemo.ui.nav
 
+import com.click.lightmemo.ui.components.AppSymbols
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,8 +29,6 @@ import com.kyant.backdrop.isRenderEffectSupported
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -81,7 +80,7 @@ fun SecondaryPageShell(
                             LiquidTopBarButton(
                                 onClick = onBack,
                                 backdrop = liquidGlassBackdrop,
-                                icon = MiuixIcons.ChevronBackward,
+                                icon = AppSymbols.ChevronBackward,
                                 contentDescription = "返回",
                                 iconSize = 25.dp,
                                 iconOffset = DpOffset(x = (-2).dp, y = 0.dp),

@@ -1,5 +1,6 @@
 package com.click.lightmemo.ui.screens
 
+import com.click.lightmemo.ui.components.AppSymbols
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -25,8 +26,6 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Edit
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
@@ -109,7 +108,7 @@ internal fun PresetListContent(
         // 列表末尾：添加预设（与外层录入方式按钮一致）
         item {
             MethodButton(
-                icon = { Icon(MiuixIcons.Edit, contentDescription = null) },
+                icon = { Icon(AppSymbols.Edit, contentDescription = null) },
                 label = "添加预设食物",
                 enabled = true,
                 onClick = onCreate,

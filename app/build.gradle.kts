@@ -123,10 +123,10 @@ ksp {
 }
 
 dependencies {
-    val miuix = "0.9.5-rc02"
+    val miuix = "0.9.5-rc06"
     implementation("top.yukonga.miuix.kmp:miuix-ui-android:$miuix")
     implementation("top.yukonga.miuix.kmp:miuix-preference-android:$miuix")
-    implementation("top.yukonga.miuix.kmp:miuix-icons-android:$miuix")
+    implementation("top.yukonga.miuix.kmp:miuix-icons-symbol-android:$miuix")
     implementation("top.yukonga.miuix.kmp:miuix-blur-android:$miuix")
     implementation("top.yukonga.miuix.kmp:miuix-glass-android:$miuix")
 

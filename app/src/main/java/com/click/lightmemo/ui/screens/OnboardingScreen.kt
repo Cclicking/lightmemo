@@ -1,5 +1,6 @@
 package com.click.lightmemo.ui.screens
 
+import com.click.lightmemo.ui.components.AppSymbols
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -54,10 +55,6 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Edit
-import top.yukonga.miuix.kmp.icon.extended.SelectAll
-import top.yukonga.miuix.kmp.icon.extended.Scan
 
 @Composable
 fun OnboardingGate(content: @Composable () -> Unit) {
@@ -242,9 +239,9 @@ private fun WelcomeContent() {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     when (index) {
-                        0 -> Icon(MiuixIcons.Regular.Edit, contentDescription = null, modifier = Modifier.size(34.dp), tint = primary)
-                        1 -> Icon(MiuixIcons.Regular.SelectAll, contentDescription = null, modifier = Modifier.size(34.dp), tint = primary)
-                        else -> Icon(MiuixIcons.Regular.Scan, contentDescription = null, modifier = Modifier.size(34.dp), tint = primary)
+                        0 -> Icon(AppSymbols.Edit, contentDescription = null, modifier = Modifier.size(34.dp), tint = primary)
+                        1 -> Icon(AppSymbols.SelectAll, contentDescription = null, modifier = Modifier.size(34.dp), tint = primary)
+                        else -> Icon(AppSymbols.Scan, contentDescription = null, modifier = Modifier.size(34.dp), tint = primary)
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(feature.first, fontWeight = FontWeight.SemiBold)

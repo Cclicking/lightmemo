@@ -1,5 +1,6 @@
 package com.click.lightmemo.ui.screens
 
+import com.click.lightmemo.ui.components.AppSymbols
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -60,9 +61,6 @@ import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.basic.ArrowRight
-import top.yukonga.miuix.kmp.icon.extended.Close
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private const val COMPONENT_EXPANSION_DURATION_MS = 200
@@ -151,7 +149,7 @@ internal fun DishResultCard(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Icon(
-                        MiuixIcons.Close,
+                        AppSymbols.Close,
                         contentDescription = "移除菜品",
                         tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier
@@ -168,7 +166,7 @@ internal fun DishResultCard(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            MiuixIcons.Basic.ArrowRight,
+                            AppSymbols.ArrowRight,
                             contentDescription = if (expanded) "收起" else "展开",
                             tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             modifier = Modifier
@@ -333,7 +331,7 @@ fun ComponentResultRow(
         )
 
         Icon(
-            MiuixIcons.Close,
+            AppSymbols.Close,
             contentDescription = "移除",
             tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             modifier = Modifier

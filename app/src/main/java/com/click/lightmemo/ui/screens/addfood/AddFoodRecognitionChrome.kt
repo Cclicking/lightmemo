@@ -1,5 +1,6 @@
 package com.click.lightmemo.ui.screens
 
+import com.click.lightmemo.ui.components.AppSymbols
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Box
@@ -23,8 +24,6 @@ import androidx.compose.ui.unit.dp
 import com.click.lightmemo.domain.RecognitionStage
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Close
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
@@ -107,7 +106,7 @@ internal fun RecognitionCardHeader(title: String, onCancel: (() -> Unit)?) {
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    MiuixIcons.Close,
+                    AppSymbols.Close,
                     contentDescription = "取消识别",
                     tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier.size(20.dp),

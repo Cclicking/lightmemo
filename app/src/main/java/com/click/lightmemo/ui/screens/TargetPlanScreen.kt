@@ -1,5 +1,6 @@
 package com.click.lightmemo.ui.screens
 
+import com.click.lightmemo.ui.components.AppSymbols
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -36,11 +37,6 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Add
-import top.yukonga.miuix.kmp.icon.extended.Edit
-import top.yukonga.miuix.kmp.icon.extended.File
-import top.yukonga.miuix.kmp.icon.extended.Paste
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -170,8 +166,8 @@ internal fun TargetPlanDetailsScreen(
                         )
                     }
                     PlanActionGroup {
-                        PlanAction("导出计划资料", MiuixIcons.File, { onOpen(PlanPage.ExportSetup) })
-                        PlanAction("粘贴 AI 计划", MiuixIcons.Paste, { onOpen(PlanPage.Paste) })
+                        PlanAction("导出计划资料", AppSymbols.File, { onOpen(PlanPage.ExportSetup) })
+                        PlanAction("粘贴 AI 计划", AppSymbols.Paste, { onOpen(PlanPage.Paste) })
                     }
                 }
                 PlanPage.ExportSetup -> PlanDataSetup(settings, today, busy, forChat = false) { range, include ->
@@ -268,7 +264,7 @@ private fun TargetPlanOverview(
                     else requireNotNull(label))
             }
             PlanIconButton(
-                if (saved == null) MiuixIcons.Add else MiuixIcons.Edit,
+                if (saved == null) AppSymbols.Add else AppSymbols.Edit,
                 if (saved == null) "为当天设置" else "编辑当天",
                 openEdit, enabled = !busy,
             )
@@ -290,7 +286,7 @@ private fun TargetPlanOverview(
         }
     }
     PlanButton("AI 制定计划", openChat, primary = true, enabled = !busy)
-    PlanActionGroup { PlanAction("使用外部 AI", MiuixIcons.File, openExternal, enabled = !busy) }
+    PlanActionGroup { PlanAction("使用外部 AI", AppSymbols.File, openExternal, enabled = !busy) }
 }
 
 @Composable

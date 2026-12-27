@@ -1,5 +1,6 @@
 package com.click.lightmemo.ui.screens
 
+import com.click.lightmemo.ui.components.AppSymbols
 import androidx.compose.animation.*
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
@@ -78,8 +79,6 @@ import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Ok
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -358,7 +357,7 @@ internal fun ChatBubble(
                                         if (!canConfirm) disabled()
                                     },
                                 ) {
-                                    Icon(MiuixIcons.Ok, contentDescription = null, modifier = Modifier.size(18.dp),
+                                    Icon(AppSymbols.Ok, contentDescription = null, modifier = Modifier.size(18.dp),
                                         tint = if (canConfirm) MiuixTheme.colorScheme.primary
                                         else MiuixTheme.colorScheme.disabledOnSurface)
                                 }

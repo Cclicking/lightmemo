@@ -1,5 +1,6 @@
 package com.click.lightmemo.ui.screens
 
+import com.click.lightmemo.ui.components.AppSymbols
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -73,13 +74,6 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
-import top.yukonga.miuix.kmp.icon.extended.ChevronForward
-import top.yukonga.miuix.kmp.icon.extended.Copy
-import top.yukonga.miuix.kmp.icon.extended.File
-import top.yukonga.miuix.kmp.icon.extended.Ok
-import top.yukonga.miuix.kmp.icon.extended.Share
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -120,7 +114,7 @@ internal fun PlanDataSetup(
     if (forChat && !settings.isRecognitionConfigured) {
         AiConfigurationBanner()
         PlanActionGroup {
-            PlanAction("使用外部 AI", MiuixIcons.File, onExternal)
+            PlanAction("使用外部 AI", AppSymbols.File, onExternal)
             ArrowPreference(title = "手动设置目标", onClick = onManual)
         }
         return
@@ -226,12 +220,12 @@ internal fun TargetCalendar(
                     Text(if (expanded) "${anchor.year}年${anchor.monthValue}月" else start.shortRange(end),
                         modifier = Modifier.weight(1f), style = MiuixTheme.textStyles.subtitle,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    PlanIconButton(MiuixIcons.ChevronBackward, if (expanded) "上月" else "上周",
+                    PlanIconButton(AppSymbols.ChevronBackward, if (expanded) "上月" else "上周",
                         { slide(-1) }, enabled = canMovePrevious)
-                    PlanIconButton(MiuixIcons.ChevronForward, if (expanded) "下月" else "下周",
+                    PlanIconButton(AppSymbols.ChevronForward, if (expanded) "下月" else "下周",
                         { slide(1) }, enabled = canMoveNext)
                     PlanIconButton(
-                        MiuixIcons.ChevronForward,
+                        AppSymbols.ChevronForward,
                         if (expanded) "周视图" else "月视图",
                         onClick = {
                             if (selected != null && selected in start.toEpochDay()..end.toEpochDay()) anchorDay = selected
@@ -279,8 +273,8 @@ internal fun PlanExportActions(text: String, busy: Boolean, viewModel: TargetPla
         Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
     }
     PlanActionGroup {
-        PlanAction("保存 Markdown 文件", MiuixIcons.Ok, { save.launch("饮食计划资料.md") }, enabled = !busy)
-        PlanAction("分享 Markdown 文件", MiuixIcons.Share, {
+        PlanAction("保存 Markdown 文件", AppSymbols.Save, { save.launch("饮食计划资料.md") }, enabled = !busy)
+        PlanAction("分享 Markdown 文件", AppSymbols.Share, {
             viewModel.shareExport(text) { uri ->
                 val send = Intent(Intent.ACTION_SEND).apply {
                     type = "text/markdown"
@@ -291,7 +285,7 @@ internal fun PlanExportActions(text: String, busy: Boolean, viewModel: TargetPla
                 context.startActivity(Intent.createChooser(send, "分享饮食计划资料"))
             }
         }, enabled = !busy)
-        PlanAction("复制资料文本", MiuixIcons.Copy, { copy("饮食计划资料", text) }, enabled = !busy)
+        PlanAction("复制资料文本", AppSymbols.Copy, { copy("饮食计划资料", text) }, enabled = !busy)
     }
     PlanCard {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -303,7 +297,7 @@ internal fun PlanExportActions(text: String, busy: Boolean, viewModel: TargetPla
                 cornerRadius = 22.dp,
                 modifier = Modifier.semantics { contentDescription = "复制开场白" },
             ) {
-                Icon(MiuixIcons.Copy, contentDescription = null, modifier = Modifier.size(20.dp),
+                Icon(AppSymbols.Copy, contentDescription = null, modifier = Modifier.size(20.dp),
                     tint = MiuixTheme.colorScheme.onSurface)
             }
         }

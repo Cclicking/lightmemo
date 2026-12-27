@@ -1,5 +1,6 @@
 package com.click.lightmemo.ui.secondary
 
+import com.click.lightmemo.ui.components.AppSymbols
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -43,8 +44,6 @@ import java.time.LocalDate
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Ok
 
 /** Full-screen manage-food-cards page with the system Activity transition. */
 class ManageFoodCardsActivity : ComponentActivity() {
@@ -133,7 +132,7 @@ class ManageFoodCardsActivity : ComponentActivity() {
                             LiquidTopBarButton(
                                 onClick = ::saveChanges,
                                 backdrop = backdrop,
-                                icon = MiuixIcons.Ok,
+                                icon = AppSymbols.Ok,
                                 contentDescription = "保存",
                                 backdropAlpha = backdropAlpha,
                                 shadowAlpha = shadowAlpha,

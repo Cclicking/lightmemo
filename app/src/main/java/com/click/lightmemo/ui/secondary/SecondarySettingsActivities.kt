@@ -1,5 +1,6 @@
 package com.click.lightmemo.ui.secondary
 
+import com.click.lightmemo.ui.components.AppSymbols
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -68,13 +69,6 @@ import com.click.lightmemo.viewmodel.WebDavBackupViewModel
 import com.click.lightmemo.viewmodel.EditFoodViewModel
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.isRenderEffectSupported
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.basic.Close
-import top.yukonga.miuix.kmp.icon.basic.Search
-import top.yukonga.miuix.kmp.icon.extended.Link
-import top.yukonga.miuix.kmp.icon.extended.Pin
-import top.yukonga.miuix.kmp.icon.extended.Refresh
-import top.yukonga.miuix.kmp.icon.extended.Unpin
 
 /**
  * Real Activity host for a settings page. The system window transition applies
@@ -323,7 +317,7 @@ class WebDavConnectionActivity : SecondarySettingsActivity() {
                 }
             },
             backdrop = backdrop,
-            icon = MiuixIcons.Link,
+            icon = AppSymbols.Link,
             contentDescription = stringResource(R.string.webdav_test),
             backdropAlpha = backdropAlpha,
             shadowAlpha = shadowAlpha,
@@ -360,7 +354,7 @@ class WebDavRestoreActivity : SecondarySettingsActivity() {
         LiquidTopBarButton(
             onClick = webDavBackup::loadHistory,
             backdrop = backdrop,
-            icon = MiuixIcons.Refresh,
+            icon = AppSymbols.Refresh,
             contentDescription = stringResource(R.string.webdav_refresh),
             backdropAlpha = backdropAlpha,
             shadowAlpha = shadowAlpha,
@@ -413,7 +407,7 @@ class FoodDatabaseActivity : SecondarySettingsActivity() {
         LiquidTopBarButton(
             onClick = { searchVisible = !searchVisible },
             backdrop = backdrop,
-            icon = if (searchVisible) MiuixIcons.Basic.Close else MiuixIcons.Basic.Search,
+            icon = if (searchVisible) AppSymbols.Close else AppSymbols.Search,
             contentDescription = if (searchVisible) "关闭搜索" else "搜索",
             backdropAlpha = backdropAlpha,
             shadowAlpha = shadowAlpha,
@@ -563,7 +557,7 @@ class EditFoodActivity : SecondarySettingsActivity() {
                     editVm.toggleDraftPreset()
                 },
                 backdrop = backdrop,
-                icon = if (pinned) MiuixIcons.Unpin else MiuixIcons.Pin,
+                icon = if (pinned) AppSymbols.Unpin else AppSymbols.Pin,
                 contentDescription = if (pinned) "取消预设" else "加入预设",
                 iconSize = 24.dp,
                 backdropAlpha = backdropAlpha,
