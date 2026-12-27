@@ -308,8 +308,13 @@ internal fun checkCalorieRevision(text: String, before: TargetPlanDraft, after: 
         .find(request)?.groupValues?.get(1)?.toFloat()
     val old = before.days.associate { it.epochDay to it.caloriesKcal }
     val changed = after.days.any { old[it.epochDay] != it.caloriesKcal }
-    require(if (target == null) changed else after.days.any { it.caloriesKcal == target } &&
-        (changed || old.values.all { it == target })) {
+    val matches = when {
+        target == null -> changed
+        Regex("每天|每日|全部|所有").containsMatchIn(request) -> after.days.all { it.caloriesKcal == target }
+        else -> after.days.any { it.caloriesKcal == target && old[it.epochDay] != target } ||
+            old.values.all { it == target } && after.days.all { it.caloriesKcal == target }
+    }
+    require(matches) {
         "助手未按要求更新热量，上一份草案已保留，请重试"
     }
 }

@@ -112,14 +112,14 @@ app/
 ### 构建
 
 ```powershell
-# 需 JDK 21 + Android SDK 37，local.properties 配置 sdk.dir
+# 需 JDK 21 + Android SDK 37.2，local.properties 配置 sdk.dir
 .\gradlew :app:assembleDebug
 .\gradlew :app:testDebugUnitTest
 ```
 
 APK：`app/build/outputs/apk/debug/app-debug.apk`
 
-依赖本机 `~/.m2` 中的 miuix 本地包。若改过 miuix 源码，在 `miuix-glass` 工程执行各模块 `publishAndroidPublicationToMavenLocal`（`-Prc=local`）。
+Miuix 依赖由 Gradle 从 Maven Central 获取，版本统一在 `app/build.gradle.kts` 中指定。图标使用 `miuix-icons-symbol-android`。
 
 ### 应用更新
 

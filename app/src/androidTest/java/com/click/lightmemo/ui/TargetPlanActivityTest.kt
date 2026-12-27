@@ -24,6 +24,9 @@ import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.click.lightmemo.R
+import com.click.lightmemo.ui.screens.ConversationPopup
+import com.click.lightmemo.ui.screens.ConversationMenuState
 import com.click.lightmemo.FoodApp
 import com.click.lightmemo.MainActivity
 import com.click.lightmemo.data.ApiPreset
@@ -111,6 +114,42 @@ class TargetPlanActivityTest {
         }
     }
 
+    @Test fun conversationPopupKeepsNewChatAboveThreeScrollableRows() {
+        val app = instrumentation.targetContext.applicationContext as FoodApp
+        val activity = instrumentation.startActivitySync(Intent(app, CalorieTargetActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as CalorieTargetActivity
+        val menu = ConversationMenuState().apply {
+            bounds = androidx.compose.ui.geometry.Rect(600f, 100f, 700f, 200f)
+            expanded = true
+        }
+        try {
+            instrumentation.runOnMainSync {
+                activity.setContent {
+                    FoodTheme {
+                        val thread: AssistantThread = viewModel()
+                        androidx.compose.runtime.LaunchedEffect(thread) {
+                            thread.recent = (1..10).map { it.toString() to "最近对话$it" }
+                        }
+                        Box(Modifier.fillMaxSize()) { ConversationPopup(menu, thread, viewModel(), null) }
+                    }
+                }
+            }
+            waitForText("最近对话3")
+            automation.waitForIdle(300, 3000)
+            val header = requireNotNull(clickable(waitForText("＋  新对话"))).bounds()
+            val list = waitFor("最近对话列表") {
+                generateSequence(waitForText("最近对话2")) { it.parent }.firstOrNull { it.isScrollable }
+            }
+            assertFalse(nodes(automation.rootInActiveWindow).any { it.isVisibleToUser && it.matches("最近对话4") })
+            assertTrue(list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))
+            waitForText("最近对话5")
+            automation.waitForIdle(300, 3000)
+            assertEquals(header, requireNotNull(clickable(waitForText("＋  新对话"))).bounds())
+        } finally {
+            instrumentation.runOnMainSync { activity.finish() }
+        }
+    }
+
     @Test fun assistantPreviewsTextBeforeOptionsAndRaisesTheComposerAboveTheKeyboard() {
         val app = instrumentation.targetContext.applicationContext as FoodApp
         val activity = instrumentation.startActivitySync(Intent(app, CalorieTargetActivity::class.java)
@@ -142,8 +181,8 @@ class TargetPlanActivityTest {
                             AssistantThread(app, client, java.io.File(app.cacheDir, "assistant-test"))
                         }
                         AssistantScreen(thread, viewModel(), viewModel(), settings,
-                            PaddingValues(vertical = 48.dp), rememberSharedScrollBehavior(),
-                            rememberLazyListState(), covered = false, onDishes = {}, onFood = {})
+                            PaddingValues(vertical = 48.dp), rememberLazyListState(), covered = false,
+                            onDishes = {}, onDetail = {}, onFood = {})
                     }
                 }
             }
@@ -354,7 +393,8 @@ class TargetPlanActivityTest {
             click("使用外部 AI")
             click("粘贴 AI 计划")
             click("预览计划")
-            waitForText("保留手动 1")
+            waitForText("预览计划")
+            assertFalse(nodes(automation.rootInActiveWindow).any { it.matches("保留手动 1") })
             click("应用计划")
             waitForText("手动训练日 · 手动")
             assertTrue(repository.settings.first().targetPlan.days.getValue(epoch).manuallyEdited)
@@ -381,23 +421,23 @@ class TargetPlanActivityTest {
         try {
             click("进阶目标")
             click("编辑当天")
-            click("复用已有目标")
-            click("一般目标")
-            waitForRadioSelection("一般目标", selected = true)
+            click(app.getString(R.string.target_plan_reuse))
+            click(app.getString(R.string.target_plan_reuse_general))
+            waitForRadioSelection(app.getString(R.string.target_plan_reuse_general), selected = true)
             click("确定")
             waitFor("原标签") { editable()?.takeIf { it.text?.toString() == original.label } }
 
-            click("复用已有目标")
+            click(app.getString(R.string.target_plan_reuse))
             click(source.label)
             waitForRadioSelection(source.label, selected = true)
-            waitForRadioSelection("一般目标", selected = false)
+            waitForRadioSelection(app.getString(R.string.target_plan_reuse_general), selected = false)
             click("确定")
             waitFor("复用后的标签") { editable()?.takeIf { it.text?.toString() == source.label } }
             assertEquals(original, repository.settings.first().targetPlan.days.getValue(today.toEpochDay()).day)
             enterText("临时训练日")
             // The old edit value also labels a radio option in the next dialog.
             waitFor("标签修改完成") { editable()?.takeIf { it.text?.toString() == "临时训练日" } }
-            click("复用已有目标")
+            click(app.getString(R.string.target_plan_reuse))
             click(source.label)
             click("取消")
             waitFor("修改后的标签") { editable()?.takeIf { it.text?.toString() == "临时训练日" } }

@@ -1,6 +1,5 @@
 package com.click.lightmemo.ui.screens
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -8,6 +7,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -53,28 +54,32 @@ internal fun ConversationMenu(
 internal fun BoxScope.ConversationPopup(
     menu: ConversationMenuState, thread: AssistantThread, plan: TargetPlanViewModel, backdrop: Backdrop?,
 ) {
-    BackHandler(menu.expanded) { menu.expanded = false }
-    GlassPopup(
-        show = menu.expanded, onDismissRequest = { menu.expanded = false },
-        anchorBounds = menu.bounds, backdrop = backdrop,
-    ) {
-        @Composable
-        fun Entry(key: String?, title: String) {
-            Box(Modifier.fillMaxWidth().height(52.dp).clickable {
-                if (menu.expanded) {
-                    menu.expanded = false
-                    thread.select(key, plan)
+    // Recreate the intrinsic size cache when asynchronous history changes the row count.
+    val recent = thread.recent
+    val rows = minOf(3, recent.size)
+    key(rows) {
+        GlassPopup(
+            show = menu.expanded, onDismissRequest = { menu.expanded = false },
+            anchorBounds = menu.bounds, backdrop = backdrop,
+        ) {
+            @Composable
+            fun Entry(key: String?, title: String) {
+                Box(Modifier.zIndex(if (key == null) 1f else 0f).fillMaxWidth().height(52.dp).clickable {
+                    if (menu.expanded) {
+                        menu.expanded = false
+                        thread.select(key, plan)
+                    }
+                }.padding(horizontal = 18.dp), contentAlignment = Alignment.CenterStart) {
+                    Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = if (key == thread.id) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface)
                 }
-            }.padding(horizontal = 18.dp), contentAlignment = Alignment.CenterStart) {
-                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    color = if (key == thread.id) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface)
             }
-        }
-        Column(Modifier.width(240.dp)) {
-            Entry(null, "＋  新对话")
-            if (thread.recent.isNotEmpty()) {
-                LazyColumn(Modifier.height(52.dp * minOf(3, thread.recent.size))) {
-                    items(thread.recent, key = { it.first }) { (key, title) -> Entry(key, title) }
+            Column(Modifier.width(240.dp)) {
+                Entry(null, "＋  新对话")
+                if (recent.isNotEmpty()) {
+                    LazyColumn(Modifier.height(52.dp * rows).clipToBounds()) {
+                        items(recent, key = { it.first }) { (key, title) -> Entry(key, title) }
+                    }
                 }
             }
         }
