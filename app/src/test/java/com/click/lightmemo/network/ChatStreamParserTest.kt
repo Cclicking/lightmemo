@@ -29,7 +29,7 @@ class ChatStreamParserTest {
 
     private suspend fun FoodRecognitionClient.meal(preview: (String) -> Unit) =
         continueFoodChat("https://example.test", "key", "model",
-            listOf(FoodChatMessage("一个鸡蛋", true)), "早餐", preview)
+            listOf(FoodChatMessage("一个鸡蛋", true)), "早餐", onPreview = preview)
 
     @Test fun readsOnlyTopLevelReplyAcrossEscapesAndNestedPayloads() {
         val payload = """{"draft":{"reply":"hidden","x":["abc}"]},"reply":"你\n好\"\\\uD83D\uDE00","summary":"secret"}"""
@@ -86,6 +86,45 @@ class ChatStreamParserTest {
         val greeting = FoodRecognitionClient().parseFoodChatReply("""{"reply":"你好","ready":false,"summary":"","question":null}""")
         assertNull(greeting.question)
         assertFalse(greeting.ready)
+    }
+
+    @Test fun supplementRecoversEmptyStreamAndRetainsPriorMeal() = runBlocking {
+        val requests = mutableListOf<JsonObject>()
+        val updated = """{"reply":"","ready":true,"summary":"鸡蛋两个，牛奶250毫升","question":{"options":[]}}"""
+        val client = client { request ->
+            requests += Json.parseToJsonElement(Buffer().also { request.body!!.writeTo(it) }.readUtf8()).jsonObject
+            if (requests.size == 1) 200 to done.toResponseBody(sse)
+            else 200 to """{"choices":[{"message":{"content":${JsonPrimitive(updated)}}}]}""".toResponseBody()
+        }
+        val answer = client.continueFoodChat("https://example.test", "key", "model", listOf(
+            FoodChatMessage("早餐两个鸡蛋", true),
+            FoodChatMessage("已整理早餐。", false),
+            FoodChatMessage(SUPPLEMENT_PROMPT, false),
+            FoodChatMessage("还有牛奶250毫升", true),
+        ), previousSummary = "鸡蛋两个") {}
+        assertEquals(2, requests.size)
+        assertFalse("stream" in requests.last())
+        val messages = requests.last().getValue("messages").jsonArray
+        assertEquals(listOf("system", "user", "assistant", "user"),
+            messages.map { it.jsonObject.getValue("role").jsonPrimitive.content })
+        val last = messages.last().toString()
+        assertTrue(last.contains("鸡蛋两个") && last.contains("牛奶250毫升"))
+        assertTrue(answer.ready && answer.reply.isNotBlank())
+        assertEquals("鸡蛋两个，牛奶250毫升", answer.summary)
+    }
+
+    @Test fun supplementKeepsSummaryWhileWaitingForQuantity() {
+        val client = FoodRecognitionClient()
+        val reply = client.parseFoodChatReply(
+            """{"reply":"","ready":false,"summary":"","question":{"prompt":"牛奶多少？","options":["100毫升","250毫升"]}}""",
+            previousSummary = "鸡蛋两个",
+        )
+        assertEquals("鸡蛋两个", reply.summary)
+        assertEquals("牛奶多少？", reply.question?.prompt)
+        assertFalse(reply.ready)
+        assertThrows(RecognitionException::class.java) {
+            client.parseFoodChatReply("""{"reply":"","summary":"鸡蛋两个","ready":true}""", "鸡蛋两个")
+        }
     }
 
     @Test fun interruptedStreamRetriesWithoutStreamingOnce() = runBlocking {

@@ -26,7 +26,7 @@ internal class ChatStreamParser(private val preview: (String) -> Unit) {
             }
         }
         if (!finished) throw RecognitionException("回复中断，请重试", StreamInterrupted())
-        if (content.isBlank()) throw RecognitionException("对话回复为空，请重试")
+        if (content.isBlank()) throw RecognitionException("对话回复为空，请重试", StreamInterrupted())
         return content.toString()
     }
 

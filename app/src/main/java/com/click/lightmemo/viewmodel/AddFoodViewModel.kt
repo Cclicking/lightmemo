@@ -22,6 +22,8 @@ import com.click.lightmemo.recognition.RecognitionRequestType
 import com.click.lightmemo.recognition.RecognitionService
 import com.click.lightmemo.recognition.RecognitionTaskStatus
 import com.click.lightmemo.network.FoodChatMessage
+import com.click.lightmemo.network.SUPPLEMENT_PROMPT
+import com.click.lightmemo.network.statedMeal
 import com.click.lightmemo.network.userFacingRecognitionError
 import java.time.LocalDate
 import kotlinx.coroutines.channels.Channel
@@ -96,6 +98,7 @@ class AddFoodViewModel(app: Application) : AndroidViewModel(app) {
         _uiState.value = state.copy(
             step = if (messages.isEmpty()) AddStep.PickSource else AddStep.Chat,
             targetDateEpochDay = LocalDate.now().toEpochDay(),
+            mealType = messages.statedMeal() ?: defaultMealType(),
             chatInput = "", chatMessages = messages, chatSummary = summary,
             chatReady = ready, chatSending = false, chatError = null, chatAddingFood = false,
             secondaryHasContent = messages.isNotEmpty(), showLeaveConfirm = false,
@@ -127,8 +130,10 @@ class AddFoodViewModel(app: Application) : AndroidViewModel(app) {
             _uiState.value = state.copy(chatError = "请先到「我的 → 识别 API」配置服务")
             return
         }
+        val messages = state.chatMessages + FoodChatMessage(text.trim(), true)
         _uiState.value = state.copy(
-            chatMessages = state.chatMessages + FoodChatMessage(text.trim(), true),
+            mealType = messages.statedMeal() ?: state.mealType,
+            chatMessages = messages,
             chatInput = "", secondaryHasContent = true,
             chatReady = false, chatAddingFood = false,
         )
@@ -149,7 +154,7 @@ class AddFoodViewModel(app: Application) : AndroidViewModel(app) {
         chatJob = viewModelScope.launch {
             try {
                 val reply = foodApp.recognitionClient.continueFoodChat(
-                    config.baseUrl, config.apiKey, config.model, state.chatMessages, state.mealType.label,
+                    config.baseUrl, config.apiKey, config.model, state.chatMessages, previousSummary = state.chatSummary,
                 )
                 _uiState.value = _uiState.value.copy(
                     chatMessages = state.chatMessages + FoodChatMessage(reply.reply, false, reply.question),
@@ -187,7 +192,7 @@ class AddFoodViewModel(app: Application) : AndroidViewModel(app) {
         val state = _uiState.value
         if (state.step != AddStep.Chat || !state.chatReady || state.chatSending || state.chatError != null) return
         _uiState.value = state.copy(chatReady = false, chatAddingFood = true,
-            chatMessages = state.chatMessages + FoodChatMessage("好的，继续告诉我还吃了什么、大概多少，我会合并到这餐。", false))
+            chatMessages = state.chatMessages + FoodChatMessage(SUPPLEMENT_PROMPT, false))
     }
 
     fun setMealType(type: MealType) {

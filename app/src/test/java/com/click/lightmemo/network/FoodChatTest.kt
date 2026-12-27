@@ -87,6 +87,50 @@ class FoodChatTest {
             .jsonPrimitive.content.contains("各吃了多少？"))
     }
 
+    @Test fun breakfastDoesNotInheritLunchOrRequireOptions() = runBlocking {
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = okio.Buffer().also { chain.request().body!!.writeTo(it) }.readUtf8()
+            val system = kotlinx.serialization.json.Json.parseToJsonElement(request)
+                .jsonObject["messages"]!!.jsonArray.first().jsonObject["content"]!!.toString()
+            assertTrue(system.contains("用户描述的餐次为早餐"))
+            assertFalse(system.contains("午餐"))
+            val result = kotlinx.serialization.json.JsonPrimitive(
+                """{"reply":"已整理早餐","summary":"鸡蛋两个","ready":true,"question":{"options":[]}}"""
+            )
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body("""{"choices":[{"message":{"content":$result}}]}""".toResponseBody()).build()
+        }.build()
+        val reply = FoodRecognitionClient(httpClient = http).continueFoodChat(
+            "https://example.test/v1", "test", "test", listOf(FoodChatMessage("早餐吃了两个蛋", true)), "午餐",
+        )
+        assertTrue(reply.ready)
+        assertEquals("鸡蛋两个", reply.summary)
+        assertEquals(null, reply.question)
+    }
+
+    @Test fun incompleteChoicesBecomeFreeTextQuestions() {
+        val client = FoodRecognitionClient()
+        for (options in listOf("null", "[]", """["半碗","半碗"]""", """["其他","记不清"]""")) {
+            val result = client.parseFoodChatReply(
+                """{"reply":"米饭","summary":"米饭","ready":false,"question":{"prompt":"多少？","options":$options}}"""
+            )
+            assertEquals(null, result.question)
+            assertEquals("米饭\n多少？", result.reply)
+            assertFalse(result.ready)
+        }
+        assertTrue(client.parseFoodChatReply(
+            """{"reply":"已整理","summary":"鸡蛋两个","ready":true,"question":{"prompt":"","options":[]}}"""
+        ).ready)
+    }
+
+    @Test fun statedMealFollowsTheUserAcrossTurns() {
+        val history = listOf(FoodChatMessage("早餐吃了两个蛋", true),
+            FoodChatMessage("中午吃了什么？", false), FoodChatMessage("水煮的", true))
+        assertEquals("早餐", history.statedMeal()?.label)
+        assertEquals("晚餐", (history + FoodChatMessage("改成晚餐", true)).statedMeal()?.label)
+        assertEquals(null, listOf(FoodChatMessage("两个鸡蛋", true)).statedMeal())
+    }
+
     @Test fun invalidRepliesCannotBecomeMealDrafts() {
         val client = FoodRecognitionClient()
         listOf("{}", "不是 JSON", """{"reply":" ","summary":"米饭","ready":true}""").forEach {
@@ -106,7 +150,6 @@ class FoodChatTest {
         listOf(
             """{"reply":"好了","summary":"","ready":true}""",
             """{"reply":"好了","summary":"米饭半碗","ready":true,"question":{"prompt":"多少？","options":["半碗","一碗"]}}""",
-            """{"reply":"继续","summary":"米饭","ready":false,"question":{"prompt":"多少？","options":["半碗","半碗"]}}""",
         ).forEach { assertTrue(runCatching { client.parseFoodChatReply(it) }.isFailure) }
     }
 }

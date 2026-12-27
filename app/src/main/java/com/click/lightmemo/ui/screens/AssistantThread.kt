@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.click.lightmemo.FoodApp
 import com.click.lightmemo.data.AppSettings
 import com.click.lightmemo.network.FoodChatMessage
+import com.click.lightmemo.network.SUPPLEMENT_PROMPT
 import com.click.lightmemo.network.FoodRecognitionClient
 import com.click.lightmemo.network.userFacingRecognitionError
 import com.click.lightmemo.viewmodel.*
@@ -86,16 +87,14 @@ internal class AssistantThread(
 
     private fun file(key: String) = File(directory, "$key.json")
 
-    fun refresh() {
-        viewModelScope.launch {
-            recent = withContext(historyIo) {
-                directory.listFiles().orEmpty().filter { it.extension == "json" }
-                    .sortedByDescending { it.lastModified() }.mapNotNull { entry ->
-                        runCatching {
-                            entry.nameWithoutExtension to entry.bufferedReader().use { it.readLine() ?: "饮食对话" }
-                        }.getOrNull()
-                    }
-            }
+    suspend fun refresh() {
+        recent = withContext(historyIo) {
+            directory.listFiles().orEmpty().filter { it.extension == "json" }
+                .sortedByDescending { it.lastModified() }.mapNotNull { entry ->
+                    runCatching {
+                        entry.nameWithoutExtension to entry.bufferedReader().use { it.readLine() ?: "饮食对话" }
+                    }.getOrNull()
+                }
         }
     }
 
@@ -274,7 +273,7 @@ internal class AssistantThread(
     }
 
     fun supplement() {
-        if (ready) appendMeal(FoodChatMessage("继续告诉我还吃了什么、大概多少，我会合并到这餐。", false))
+        if (ready) appendMeal(FoodChatMessage(SUPPLEMENT_PROMPT, false))
     }
 
     fun retryMeal(settings: AppSettings) {
@@ -286,7 +285,7 @@ internal class AssistantThread(
             try {
                 val job = coroutineContext[Job]!!
                 val result = client.continueFoodChat(
-                    settings.baseUrl, settings.apiKey, settings.model, meals, defaultMealType().label,
+                    settings.baseUrl, settings.apiKey, settings.model, meals, previousSummary = summary,
                 ) { if (job.isActive) mealPreview.value = it }
                 ensureActive()
                 summary = result.summary

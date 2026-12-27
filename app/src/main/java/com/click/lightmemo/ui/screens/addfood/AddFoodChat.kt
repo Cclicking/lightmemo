@@ -243,6 +243,7 @@ internal fun AssistantChatInput(
     onSend: () -> Unit,
     modifier: Modifier = Modifier,
     floating: Boolean = false,
+    glass: Boolean = false,
     onStop: (() -> Unit)? = null,
     animateAction: Boolean = false,
 ) {
@@ -257,7 +258,9 @@ internal fun AssistantChatInput(
         readOnly = onStop != null,
         singleLine = false,
         maxLines = 3,
-        colors = sheetFieldColors(),
+        colors = if (glass) top.yukonga.miuix.kmp.basic.TextFieldDefaults.textFieldColors(
+            backgroundColor = Color.Transparent, borderColor = Color.Transparent,
+        ) else sheetFieldColors(),
         cornerRadius = if (floating) 24.dp else top.yukonga.miuix.kmp.basic.TextFieldDefaults.CornerRadius,
         textStyle = if (floating) MiuixTheme.textStyles.main.withChatSpacing() else MiuixTheme.textStyles.main,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),

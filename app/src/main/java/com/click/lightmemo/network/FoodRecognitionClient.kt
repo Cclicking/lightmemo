@@ -15,6 +15,7 @@ import com.click.lightmemo.domain.ComponentSource
 import com.click.lightmemo.domain.DishType
 import com.click.lightmemo.domain.FoodComponent
 import com.click.lightmemo.domain.MealRecognition
+import com.click.lightmemo.domain.MealType
 import com.click.lightmemo.domain.RecognizedDish
 import com.click.lightmemo.domain.RecognitionStage
 import com.click.lightmemo.recognition.RecognitionPhase
@@ -28,6 +29,10 @@ import kotlinx.serialization.SerialName
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -39,12 +44,36 @@ import okhttp3.RequestBody.Companion.toRequestBody
 
 class RecognitionException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
+internal const val SUPPLEMENT_PROMPT = "继续告诉我还吃了什么、大概多少，我会合并到这餐。"
+
 @Serializable
 data class FoodChatMessage(
     val text: String,
     val fromUser: Boolean,
     val question: FoodChatQuestion? = null,
 )
+
+// Ignore assistant suggestions and the prompt prefix of a selected answer.
+internal fun List<FoodChatMessage>.statedMeal(): MealType? {
+    val names = mapOf(
+        "早餐" to MealType.BREAKFAST, "早饭" to MealType.BREAKFAST, "早上" to MealType.BREAKFAST,
+        "午餐" to MealType.LUNCH, "午饭" to MealType.LUNCH, "中午" to MealType.LUNCH,
+        "晚餐" to MealType.DINNER, "晚饭" to MealType.DINNER, "晚上" to MealType.DINNER,
+        "加餐" to MealType.SNACK, "夜宵" to MealType.SNACK, "宵夜" to MealType.SNACK,
+    )
+    val pattern = Regex(names.keys.joinToString("|"))
+    for (index in indices.reversed()) {
+        val message = this[index]
+        if (!message.fromUser) continue
+        val prefix = getOrNull(index - 1)?.question?.prompt
+        val text = if (prefix == null) message.text else message.text.removePrefix("$prefix：")
+        val match = pattern.findAll(text).lastOrNull {
+            !text.substring(0, it.range.first).endsWith("不是")
+        }
+        if (match != null) return names[match.value]
+    }
+    return null
+}
 
 @Serializable
 data class FoodChatQuestion(val prompt: String, val options: List<String>) {
@@ -188,13 +217,22 @@ class FoodRecognitionClient(
         apiKey: String,
         model: String,
         history: List<FoodChatMessage>,
-        mealType: String,
+        mealType: String = "",
+        previousSummary: String = "",
         onPreview: ((String) -> Unit)? = null,
     ): FoodChatReply = withContext(Dispatchers.IO) {
         validateConfig(baseUrl, apiKey)
         require(history.isNotEmpty() && history.last().fromUser) { "请先描述吃了什么" }
+        val stated = history.statedMeal()
+        val mealHint = when {
+            stated != null -> "用户描述的餐次为${stated.label}。"
+            mealType.isNotBlank() -> "表单餐次为$mealType，仅供参考。"
+            else -> ""
+        }
         val messages = listOf(textMessage("system", """
-            你是饮食记录助手，通过中文对话帮助用户记录本人实际吃下的一餐。当前餐次：$mealType。
+            你是饮食记录助手，通过中文对话帮助用户记录本人实际吃下的一餐。$mealHint
+            允许随时补记任意一餐，以用户最新说明为准。只整理用户主动描述的食物，不能根据时间推断餐次或追问其他餐次。
+            未提到餐次也能记录，不必询问餐次。例如“早餐吃了两个蛋”可整理为早餐鸡蛋两个，不需要用户提供其他餐食。
             先整理用户描述，再只追问对摄入量影响最大的缺失信息，例如本人吃的份量、饮料容量、蘸料。
             每轮只问一个简短问题，不重复问已回答的问题。不按聚餐人数直接平分整桌菜。
             每个问题必须提供 2 到 5 个易选择、互不重叠的具体答案选项，包含单位与适用范围。
@@ -208,15 +246,25 @@ class FoodRecognitionClient(
             当本人食物与份量足够计算时，ready 必须为 true，question 必须为 null，停止追问。
             用户选择记不清时，只对当前问题按常见份量估算，不反复追问同一份量。
             所有必要信息齐全后，应用会询问“还有没有要补充的食物？”并提供“补充食物”和“生成记录”，无需你提问。
-            用户补充或更正食物后，合并到当前一餐，按需追问新信息；不要遗漏之前已确认的内容。
+            用户补充或更正食物后，保留上轮摘要中未更正的食物，合并新增内容，只针对新增内容追问。
+            例如此前为鸡蛋两个，补充牛奶250毫升，则输出 {"reply":"已补充牛奶","summary":"鸡蛋两个，牛奶250毫升","ready":true,"question":null}。
+            reply 必须是非空文字。信息齐全无需追问，不要返回空选项或重复询问是否补充。
             summary 必须反映所有轮次的最新更正，仅包括用户实际吃的食物、份量、做法及明确标注的估算。
             summary 不得包含追问、未确认的候选食物或营养数值；尚未提到食物时返回空字符串。
-        """.trimIndent())) + history.map {
-            val question = it.question?.let { q -> "\n${q.prompt}\n选项：${q.answerOptions.joinToString("；")}" }.orEmpty()
-            textMessage(if (it.fromUser) "user" else "assistant", it.text + question)
+        """.trimIndent())) + history.mapIndexedNotNull { index, message ->
+            // Supplement hints are local UI, not another assistant turn (including legacy histories).
+            if (!message.fromUser && message.text in setOf(SUPPLEMENT_PROMPT, "好的，$SUPPLEMENT_PROMPT")) {
+                return@mapIndexedNotNull null
+            }
+            val question = message.question?.let { q -> "\n${q.prompt}\n选项：${q.answerOptions.joinToString("；")}" }.orEmpty()
+            val text = if (index == history.lastIndex && previousSummary.isNotBlank()) {
+                "上轮本餐摘要：$previousSummary\n本轮补充或回答：${message.text}"
+            } else message.text
+            textMessage(if (message.fromUser) "user" else "assistant", text + question)
         }
         structuredReply(baseUrl, apiKey, model, messages,
-            "请重新按系统要求输出完整 JSON。追问时 options 必须是 2 到 5 个不同的具体答案字符串。", onPreview, ::parseFoodChatReply)
+            "请按系统要求重新输出完整 JSON，reply 必须非空，summary 要合并本餐所有食物。", onPreview,
+        ) { parseFoodChatReply(it, previousSummary) }
     }
 
     // Retry only a malformed model answer. Transport and authentication failures propagate.
@@ -229,33 +277,55 @@ class FoodRecognitionClient(
             parse(first)
         } catch (_: RecognitionException) {
             onPreview?.invoke("")
-            val retry = messages + textMessage("user", correction)
-            parse(complete(baseUrl, apiKey, model, retry, preferJson = true, onPreview = onPreview))
+            kotlin.coroutines.coroutineContext.ensureActive()
+            val last = messages.last()
+            val retry = messages.dropLast(1) + last.copy(content = last.content + ContentPart("text", correction))
+            parse(complete(baseUrl, apiKey, model, retry, preferJson = true))
         }
     }
 
-    internal fun parseFoodChatReply(content: String): FoodChatReply {
+    internal fun parseFoodChatReply(content: String, previousSummary: String = ""): FoodChatReply {
+        val root = try {
+            json.parseToJsonElement(extractJson(content)).jsonObject
+        } catch (error: IOException) {
+            throw RecognitionException("对话回复格式异常，请重试", error)
+        } catch (error: IllegalArgumentException) {
+            throw RecognitionException("对话回复格式异常，请重试", error)
+        }
+        fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)
+            ?.takeIf { it.isString }?.contentOrNull?.trim().orEmpty()
+        val raw = root["question"]
+        val question = raw as? JsonObject
+        val prompt = question?.text("prompt") ?: root.text("question")
         val result = try {
-            json.decodeFromString<FoodChatReply>(extractJson(content))
-        } catch (e: Exception) {
-            throw RecognitionException("对话回复格式异常，请重试", e)
+            val fields = root - "question" + ("reply" to JsonPrimitive(root.text("reply")))
+            json.decodeFromJsonElement(FoodChatReply.serializer(), JsonObject(fields))
+        } catch (error: IllegalArgumentException) {
+            throw RecognitionException("对话回复格式异常，请重试", error)
         }
-        if (result.reply.isBlank()) throw RecognitionException("对话回复为空，请重试")
-        val question = result.question?.let {
-            val options = it.options.map(String::trim).filterNot { option ->
-                option.isBlank() || option.contains("记不清") ||
-                    option in setOf("自行输入", "其他", "自定义", "不确定", "手动输入")
-            }.distinct().take(5)
-            FoodChatQuestion(it.prompt.trim(), options)
+        val summary = result.summary.trim()
+        val reply = result.reply.trim().ifBlank {
+            if (result.ready && previousSummary.isNotBlank() && summary.isNotBlank() &&
+                summary != previousSummary.trim() && prompt.isBlank()
+            ) "已更新本餐食物，请核对下方清单。" else ""
         }
+        if (reply.isBlank() && prompt.isBlank()) throw RecognitionException("对话回复为空，请重试")
         if (result.ready) {
-            if (result.summary.isBlank() || question != null) {
-                throw RecognitionException("餐食草稿不完整，请重试")
-            }
-        } else if (question != null && (question.prompt.isBlank() || question.options.size !in 2..5)) {
-            throw RecognitionException("对话问题选项异常，请重试")
+            if (summary.isBlank() || prompt.isNotBlank()) throw RecognitionException("餐食草稿不完整，请重试")
+            return result.copy(reply = reply, summary = summary)
         }
-        return result.copy(reply = result.reply.trim(), summary = result.summary.trim(), question = question)
+        val options = (question?.get("options") as? JsonArray).orEmpty()
+            .mapNotNull { (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.contentOrNull?.trim() }
+            .filterNot { it.isBlank() || it.contains("记不清") || it in setOf("自行输入", "其他", "自定义", "不确定", "手动输入") }
+            .distinct().take(5)
+        val retained = summary.ifBlank { previousSummary }
+        if (prompt.isNotBlank() && options.size >= 2) {
+            return result.copy(reply = reply.ifBlank { "还需要确认一下份量或做法。" },
+                summary = retained, question = FoodChatQuestion(prompt, options))
+        }
+        // Open questions remain answerable from the composer without a broken option card.
+        val text = if (prompt.isEmpty() || reply.contains(prompt)) reply else "$reply\n$prompt".trim()
+        return result.copy(reply = text, summary = retained)
     }
 
     internal suspend fun completeTargetPlanChat(

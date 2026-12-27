@@ -56,7 +56,8 @@ fun LiquidTopBarButton(
     shadowAlpha: Float = 1f,
     iconTint: Color = Color.Unspecified,
     containerColor: Color = Color.Unspecified,
-    draggable: Boolean = false
+    draggable: Boolean = false,
+    iconModifier: Modifier = Modifier,
 ) {
     val animationScope = rememberCoroutineScope()
     val hapticFeedback = LocalHapticFeedback.current
@@ -159,6 +160,7 @@ fun LiquidTopBarButton(
             modifier = Modifier
                 .size(iconSize)
                 .offset(iconOffset.x, iconOffset.y)
+                .then(iconModifier)
                 .zIndex(1f),
             tint = if (iconTint != Color.Unspecified) iconTint else if (isLightTheme) Color.Black.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.85f)
         )

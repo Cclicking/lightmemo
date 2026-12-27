@@ -120,11 +120,6 @@ fun LiquidBottomTabs(
     val accentColor =
         if (isLightTheme) Color.Black
         else Color.White
-    val containerColor =
-        if (isLightTheme) Color(0xFFFFFFFF).copy(0.6f)
-        else Color(0xFF121212).copy(0.54f)
-    val defaultEdgeLight = rememberDefaultEdgeLight()
-
     BoxWithConstraints(
         modifier,
         contentAlignment = Alignment.CenterStart
@@ -216,19 +211,7 @@ fun LiquidBottomTabs(
                 .graphicsLayer {
                     translationX = panelOffset
                 }
-                .drawBackdrop(
-                    backdrop = backdrop,
-                    shape = { ContinuousCapsule() },
-                    effects = {
-                        vibrancy()
-                        blur(4f.dp.toPx())
-                        lens(10f.dp.toPx(), 32f.dp.toPx())
-                    },
-                    highlight = null,
-                    layerBlock = {},
-                    onDrawSurface = { drawRect(containerColor) }
-                )
-                .edgeLight(shape = ContinuousCapsule(), edgeLight = defaultEdgeLight)
+                .navigationGlass(backdrop, ContinuousCapsule())
                 .then(interactiveHighlight.modifier)
                 .height(containerHeight)
                 .fillMaxWidth()
@@ -289,3 +272,28 @@ fun LiquidBottomTabs(
     }
 }
 
+@Composable
+internal fun Modifier.navigationGlass(backdrop: Backdrop, shape: androidx.compose.ui.graphics.Shape): Modifier {
+    val isLightTheme = !isAppDarkTheme()
+    val containerColor = when {
+        !com.click.lightmemo.LocalGlassSupported.current -> if (isLightTheme) Color.White else Color(0xFF242424)
+        isLightTheme -> Color.White.copy(alpha = 0.6f)
+        else -> Color(0xFF121212).copy(alpha = 0.54f)
+    }
+    val defaultEdgeLight = rememberDefaultEdgeLight()
+
+    return this
+        .drawBackdrop(
+            backdrop = backdrop,
+            shape = { shape },
+            effects = {
+                vibrancy()
+                blur(4f.dp.toPx())
+                lens(10f.dp.toPx(), 32f.dp.toPx())
+            },
+            highlight = null,
+            layerBlock = {},
+            onDrawSurface = { drawRect(containerColor) }
+        )
+        .edgeLight(shape = shape, edgeLight = defaultEdgeLight)
+}

@@ -7,7 +7,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.unit.sp
 import com.click.lightmemo.ui.basic.CollapsibleTopAppBar
 import com.click.lightmemo.ui.basic.CollapsibleTopAppBarDefaults
-import com.click.lightmemo.ui.basic.rememberCollapsibleTopAppBarState
 import com.click.lightmemo.ui.basic.rememberSharedScrollBehavior
 import com.click.lightmemo.ui.basic.LiquidTopBarButton
 import com.click.lightmemo.ui.components.AppIcons
@@ -52,13 +51,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -306,7 +306,7 @@ fun FoodAppRoot() {
                 LocalOverScrollState provides remember { OverScrollState() },
             ) {
             var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-            val menu = remember { com.click.lightmemo.ui.screens.ConversationMenuState() }
+            val menu = com.click.lightmemo.ui.screens.rememberConversationMenuState()
             var showAdd by rememberSaveable { mutableStateOf(false) }
             var selectedFoodIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
             var showDeleteSelectedConfirm by remember { mutableStateOf(false) }
@@ -354,20 +354,25 @@ fun FoodAppRoot() {
                 (settingsError ?: settingsReadError)?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
             }
             val backdrop = rememberLayerBackdrop()
-            val miuixBackdrop = rememberMiuixLayerBackdrop()
+            val miuixBackdrop = rememberMiuixLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
 
-            val appBarState = rememberCollapsibleTopAppBarState()
-            val scrollBehavior = rememberSharedScrollBehavior(state = appBarState)
+            // The header can collapse before its list scrolls. Keep both states per tab.
+            val todayScroll = rememberSharedScrollBehavior()
+            val statsScroll = rememberSharedScrollBehavior()
+            val assistantScroll = rememberSharedScrollBehavior()
+            val scrollBehavior = when (selectedTab) {
+                0 -> todayScroll
+                1 -> statsScroll
+                else -> assistantScroll
+            }
+            val assistantCompact by remember(assistantScroll) {
+                derivedStateOf { assistantScroll.state.collapsedFraction >= 0.45f }
+            }
             val todayList = rememberLazyListState()
             val statsList = rememberLazyListState()
-            val assistantList = rememberLazyListState()
+            val assistantList = key(thread.id) { rememberLazyListState() }
             val addList = rememberLazyListState()
 
-            val activeList = when (selectedTab) {
-                0 -> todayList
-                1 -> statsList
-                else -> assistantList
-            }
             val foodSelectionMode = selectedTab == 0 && selectedFoodIds.isNotEmpty()
 
             LaunchedEffect(selectedDate) {
@@ -377,19 +382,13 @@ fun FoodAppRoot() {
             BackHandler(enabled = foodSelectionMode) {
                 selectedFoodIds = emptySet()
             }
-            // Each destination keeps its own LazyListState. Restore the app-bar state from that
-            // destination instead of always expanding it when the bottom tab changes.
-            LaunchedEffect(selectedTab, selectedTab != 2 && activeList.canScrollBackward) {
-                withFrameNanos { }
-                val scrolled = selectedTab == 2 || activeList.canScrollBackward
-                appBarState.heightOffset = if (scrolled) appBarState.heightOffsetLimit else 0f
-                appBarState.contentOffset = if (scrolled) -100f else 0f
-            }
-
+            var lastTodayDate by rememberSaveable { mutableStateOf(selectedDate.toEpochDay()) }
             LaunchedEffect(selectedDate) {
+                if (lastTodayDate == selectedDate.toEpochDay()) return@LaunchedEffect
+                lastTodayDate = selectedDate.toEpochDay()
                 todayList.scrollToItem(0)
-                appBarState.heightOffset = 0f
-                appBarState.contentOffset = 0f
+                todayScroll.state.heightOffset = 0f
+                todayScroll.state.contentOffset = 0f
             }
 
             LaunchedEffect(Unit) {
@@ -424,6 +423,9 @@ fun FoodAppRoot() {
                 CollapsibleTopAppBar(
                     title = compactTitle,
                     largeTitle = largeTitle,
+                    showLargeTitle = true,
+                    showSmallTitle = if (selectedTab == 2) assistantCompact else null,
+                    showShadow = if (selectedTab == 2) assistantCompact else null,
                     showGradientOverlay = true,
                     scrollBehavior = scrollBehavior,
                     endAction = when (selectedTab) {
@@ -513,7 +515,7 @@ fun FoodAppRoot() {
                         } }
                         2 -> { { glassAlpha, shadowAlpha ->
                             androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                ConversationMenu(menu, thread, planVm, miuixBackdrop.takeIf { blurGlassSupported })
+                                ConversationMenu(menu, thread, planVm, backdrop, glassAlpha, shadowAlpha)
                                 LiquidTopBarButton(
                                     onClick = {
                                         context.startActivity(
@@ -558,23 +560,16 @@ fun FoodAppRoot() {
                 )
             }
 
+            // Capture the scene once, before drawing the floating controls that consume it.
+            val scene = Modifier.then(
+                if (blurGlassSupported) Modifier.miuixLayerBackdrop(miuixBackdrop).layerBackdrop(backdrop)
+                else Modifier,
+            ).background(MiuixTheme.colorScheme.surface)
+
             @Composable
             fun GlassContentBox(content: @Composable () -> Unit) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .then(
-                            if (blurGlassSupported) {
-                                Modifier
-                                    .miuixLayerBackdrop(miuixBackdrop)
-                                    .layerBackdrop(backdrop)
-                            } else {
-                                Modifier
-                            },
-                        )
-                        .background(MiuixTheme.colorScheme.surface),
-                ) {
-                    CompositionLocalProvider(LocalGlassControlsBackdrop provides miuixBackdrop) {
+                Box(Modifier.fillMaxSize().then(if (selectedTab == 2) Modifier else scene)) {
+                    CompositionLocalProvider(LocalGlassControlsBackdrop provides miuixBackdrop.takeIf { blurGlassSupported }) {
                         content()
                     }
                 }
@@ -646,7 +641,7 @@ fun FoodAppRoot() {
             Box(modifier = Modifier.fillMaxSize()) {
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
-                    topBar = { MainTopBar() },
+                    topBar = { key(selectedTab) { MainTopBar() } },
                     bottomBar = { MainBottomBar() },
                     content = { padding ->
                         Box(modifier = Modifier.fillMaxSize()) {
@@ -693,7 +688,8 @@ fun FoodAppRoot() {
                                     )
                                     else -> AssistantScreen(
                                         thread, addVm, planVm, appSettings, padding,
-                                        list = assistantList, covered = showAdd,
+                                        list = assistantList, covered = showAdd, scene = scene,
+                                        inputBackdrop = backdrop, headerScroll = scrollBehavior.nestedScrollConnection,
                                         onDishes = { session.openAssistantPage(context, null) },
                                         onDetail = { session.openAssistantPage(context, it) },
                                         onFood = { showAdd = true },

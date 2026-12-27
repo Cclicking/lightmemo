@@ -41,6 +41,7 @@ internal object AppSymbols {
     val SelectAll by lazy { MiuixIcons.Symbol.SelectAll.toImageVector() }
     val Settings by lazy { MiuixIcons.Symbol.Settings.toImageVector() }
     val Share by lazy { MiuixIcons.Symbol.Share.toImageVector() }
+    val TakePhoto by lazy { MiuixIcons.Symbol.TakePhoto.toImageVector() }
     val Th1 by lazy { MiuixIcons.Symbol.Th1.toImageVector() }
     val Th10 by lazy { MiuixIcons.Symbol.Th10.toImageVector() }
     val Th11 by lazy { MiuixIcons.Symbol.Th11.toImageVector() }

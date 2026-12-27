@@ -27,9 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import com.click.lightmemo.R
 import com.click.lightmemo.domain.MealType
 import com.click.lightmemo.domain.RecognitionStage
 import com.click.lightmemo.ui.utils.overScrollVertical
@@ -193,9 +191,9 @@ internal fun PickSourceContent(
             MethodButton(
                 icon = {
                     Icon(
-                        painter = painterResource(R.drawable.ic_camera_from_camera_svg),
+                        imageVector = AppSymbols.TakePhoto,
                         contentDescription = null,
-                        modifier = Modifier.size(width = 24.dp, height = 28.dp),
+                        modifier = Modifier.size(24.dp),
                     )
                 },
                 label = "拍照识别",

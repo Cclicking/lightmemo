@@ -18,6 +18,8 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -67,12 +69,16 @@ internal fun ScheduleBottomBar(
 
     val iconTint = MiuixTheme.colorScheme.onSurfaceContainer.copy(alpha = 0.8f)
     val todayIcon = rememberTodayIcon()
+    val surface = MiuixTheme.colorScheme.surface
     var liquidSelectedTab by remember { mutableIntStateOf(selectedTab) }
     LaunchedEffect(selectedTab) { liquidSelectedTab = selectedTab }
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .drawBehind {
+                drawRect(Brush.verticalGradient(listOf(surface.copy(alpha = 0f), surface)))
+            }
             .navigationBarsPadding()
             .padding(bottom = 12.dp),
         contentAlignment = Alignment.Center,

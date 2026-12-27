@@ -3,6 +3,8 @@ package com.click.lightmemo.ui.screens
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.click.lightmemo.ui.components.navigationGlass
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -13,6 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
+import com.click.lightmemo.ui.components.AppSymbols
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -39,8 +43,8 @@ internal fun AssistantWelcome(enabled: Boolean, onExample: (String) -> Unit) {
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(example, style = MiuixTheme.textStyles.body1, modifier = Modifier.weight(1f))
-                    Text("↗", style = MiuixTheme.textStyles.headline2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                    Icon(AppSymbols.ChevronForward, contentDescription = null, modifier = Modifier.size(18.dp),
+                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -50,7 +54,7 @@ internal fun AssistantWelcome(enabled: Boolean, onExample: (String) -> Unit) {
 
 @Composable
 internal fun AssistantComposer(
-    thread: AssistantThread, enabled: Boolean, focus: FocusRequester,
+    thread: AssistantThread, enabled: Boolean, focus: FocusRequester, backdrop: com.kyant.backdrop.Backdrop?,
     onDishes: () -> Unit, onBrowse: () -> Unit, onPlan: () -> Unit,
     onSend: () -> Unit, onStop: (() -> Unit)?,
 ) {
@@ -82,7 +86,10 @@ internal fun AssistantComposer(
                 else -> "输入消息…"
             },
             enabled = enabled, onInputChange = { thread.input = it },
-            onSend = onSend, modifier = Modifier.focusRequester(focus), floating = true,
+            onSend = onSend, floating = true, glass = backdrop != null,
+            modifier = Modifier.focusRequester(focus).then(
+                if (backdrop != null) Modifier.navigationGlass(backdrop, RoundedCornerShape(24.dp)) else Modifier,
+            ),
             onStop = onStop, animateAction = true,
         )
     }

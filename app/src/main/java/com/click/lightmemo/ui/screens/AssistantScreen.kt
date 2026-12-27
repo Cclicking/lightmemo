@@ -11,13 +11,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.gestures.scrollBy
 import com.click.lightmemo.ui.components.AppSymbols
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.glass.GlassIconButton
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import com.click.lightmemo.ui.components.LocalGlassControlsBackdrop
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -36,6 +37,8 @@ internal fun AssistantScreen(
     thread: AssistantThread, food: AddFoodViewModel, plan: TargetPlanViewModel,
     settings: AppSettings, padding: PaddingValues,
     list: LazyListState, covered: Boolean, onDishes: () -> Unit, onDetail: (PlanPage) -> Unit, onFood: () -> Unit,
+    scene: Modifier = Modifier, inputBackdrop: com.kyant.backdrop.Backdrop? = null,
+    headerScroll: NestedScrollConnection? = null,
 ) {
     val current = plan.chat.collectAsState().value
     val busy by plan.busy.collectAsState()
@@ -53,7 +56,8 @@ internal fun AssistantScreen(
     val welcome = count == 0 && !sending
     val scope = rememberCoroutineScope()
     val dragged by list.interactionSource.collectIsDraggedAsState()
-    var follow by remember(thread.id) { mutableStateOf(true) }
+    // History opens at the first message. Only a new send or reaching the end enables follow.
+    var follow by remember(list) { mutableStateOf(welcome || (sending && !list.canScrollForward)) }
     val initialCount = remember(thread.id) { count }
     var enteredCount by remember(thread.id) { mutableIntStateOf(count) }
     val messageCount = count + if (sending) 1 else 0
@@ -65,8 +69,7 @@ internal fun AssistantScreen(
     var noticeHeight by remember { mutableStateOf(0.dp) }
     val top = padding.calculateTopPadding()
     val footer = bottom + composerHeight
-    val returnBackdrop = rememberLayerBackdrop()
-    val glass = com.click.lightmemo.LocalGlassSupported.current
+    val returnBackdrop = LocalGlassControlsBackdrop.current
 
     fun dismissInput() {
         focusManager.clearFocus()
@@ -83,9 +86,9 @@ internal fun AssistantScreen(
         if (thread.pendingDates != null && !plan.busy.value) focusInput() else dismissInput()
     }
 
-    LaunchedEffect(dragged, list.canScrollForward) {
+    LaunchedEffect(list, dragged, list.canScrollForward, list.canScrollBackward) {
         if (dragged) follow = false
-        else if (!list.canScrollForward) follow = true
+        else if (list.canScrollBackward && !list.canScrollForward) follow = true
     }
     // Follow layout changes, not tokens. A drag cancels follow until the reader returns.
     LaunchedEffect(thread.id, tail, follow, dragged, covered, welcome) {
@@ -103,9 +106,10 @@ internal fun AssistantScreen(
     }
 
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize()) {
+        val scrolling = if (headerScroll != null) Modifier.nestedScroll(headerScroll) else Modifier
+        Box(Modifier.fillMaxSize().then(scene).then(scrolling)) {
             LazyColumn(
-                Modifier.fillMaxSize().then(if (glass) Modifier.layerBackdrop(returnBackdrop) else Modifier),
+                Modifier.fillMaxSize(),
                 state = list, contentPadding = PaddingValues(
                     start = 16.dp, end = 16.dp, top = top + noticeHeight + 10.dp, bottom = footer + 10.dp,
                 ),
@@ -184,10 +188,11 @@ internal fun AssistantScreen(
                     focusInput()
                 }
             }
-            if (!follow && list.canScrollForward && !welcome) {
+        }
+        if (!follow && list.canScrollForward && !welcome) {
+            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = footer + 8.dp)) {
                 GlassIconButton(
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = footer + 8.dp),
-                    backdrop = returnBackdrop.takeIf { glass },
+                    inheritTopBarMaterial = false, backdrop = returnBackdrop,
                     onClick = { scope.launch { list.animateScrollToItem(tail); follow = true } },
                 ) { Icon(AppSymbols.ArrowDown, "回到底部", Modifier.size(22.dp)) }
             }
@@ -202,7 +207,7 @@ internal fun AssistantScreen(
             composerHeight = with(density) { it.height.toDp() }
         }) {
             AssistantComposer(
-                thread, configured && !locked, focus,
+                thread, configured && !locked, focus, inputBackdrop,
                 onDishes = { dismissInput(); onDishes() },
                 onBrowse = { dismissInput(); CalorieTargetActivity.browse(context) },
                 onPlan = {
