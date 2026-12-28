@@ -2,6 +2,7 @@ package com.click.lightmemo.ui.screens
 
 import com.click.lightmemo.ui.components.AppSymbols
 import androidx.compose.foundation.clickable
+import com.click.lightmemo.ui.basic.ContentPressIndication
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -102,7 +103,7 @@ internal fun RecognitionCardHeader(title: String, onCancel: (() -> Unit)?) {
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
-                    .clickable(role = Role.Button, onClickLabel = "取消识别", onClick = onCancel),
+                    .clickable(interactionSource = null, indication = ContentPressIndication, role = Role.Button, onClickLabel = "取消识别", onClick = onCancel),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(

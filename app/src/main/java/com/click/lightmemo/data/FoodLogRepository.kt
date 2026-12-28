@@ -90,6 +90,13 @@ class FoodLogRepository(
         return@withContext dao.insertAll(entities)
     }
 
+    internal suspend fun applyChange(before: List<FoodLog>, after: List<FoodLog>): List<FoodLog> =
+        withContext(Dispatchers.IO) {
+            ensureMigrated()
+            after.forEach { it.validate() }
+            dao.applyChange(before, after)
+        }
+
     suspend fun deleteById(id: Long): FoodLog? = withContext(Dispatchers.IO) {
         ensureMigrated()
         val existing = dao.getById(id)?.toDomain() ?: return@withContext null

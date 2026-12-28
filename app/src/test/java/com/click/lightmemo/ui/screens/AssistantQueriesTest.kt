@@ -13,6 +13,16 @@ class AssistantQueriesTest {
     private fun query(text: String, last: AssistantQuery? = null) =
         requireNotNull(assistantQuery(text, today, last))
 
+    @Test fun welcomeExamplesWorkWithoutAnApiKey() {
+        val examples = localExamples.flatMap { listOf(it.record, it.report, it.suggestion) }
+        assertEquals(examples.size, examples.distinct().size)
+        for (text in examples) {
+            val command = logCommand(text, today)
+            if (command == null) assertNotNull(text, assistantQuery(text, today))
+            else assertNotEquals(text, LogAction.CLARIFY, command.action)
+        }
+    }
+
     @Test fun changingTheStatsWindowIncludesTodayAndDoesNotStartMealLogging() {
         val date = LocalDate.of(2026, 12, 27)
         val week = assistantQuery("统计", date)
@@ -115,6 +125,38 @@ class AssistantQueriesTest {
         assertEquals(QueryKind.DISH, query("换一个", query("晚餐吃什么")).kind)
     }
 
+    @Test fun nutrientTargetsTakePrecedenceOverAmountsAndCalorieBalance() {
+        val day = today.toEpochDay()
+        val gap = AssistantQuery(QueryKind.GAP, day, day, metric = "蛋白质")
+        for (text in listOf("今天差多少蛋白质", "今天还差多少蛋白质", "蛋白质还差多少", "蛋白质缺口",
+            "今天的蛋白还需要补多少？", "蛋白质达标了吗", "今天蛋白质还能吃多少", "蛋白质还差几克")) {
+            assertEquals(text, gap, assistantQuery(text, today, query("昨天晚餐热量")))
+        }
+        assertEquals(gap.copy(metric = "碳水"), query("碳水化合物还剩多少"))
+        assertEquals(gap.copy(metric = "脂肪"), query("脂肪够了吗"))
+        val yesterday = gap.copy(start = day - 1, end = day - 1)
+        assertEquals(yesterday, query("昨天缺多少蛋白质"))
+        assertEquals(yesterday, query("昨天蛋白质情况", query("昨天晚餐热量")))
+        assertEquals(yesterday, query("昨天蛋白质缺情况"))
+        assertEquals(yesterday.copy(metric = "碳水"), query("看看昨天的碳水化合物情况？"))
+        assertEquals(gap.copy(metric = "脂肪"), query("今天脂肪的情况"))
+        assertEquals(QueryKind.STATS, query("昨天蛋白质摄入情况", gap).kind)
+        assertEquals(QueryKind.STATS, query("昨天热量情况", gap).kind)
+        assertNotEquals(QueryKind.GAP, query("近三天蛋白质情况").kind)
+        assertNotEquals(QueryKind.GAP, query("昨天晚餐蛋白质情况").kind)
+        assertEquals(yesterday, query("还差多少", query("昨天摄入了多少蛋白质")))
+        assertEquals(QueryKind.REMAINING, query("还差多少", query("今天全天热量")).kind)
+        assertEquals(yesterday, query("那昨天呢？", gap))
+        assertEquals(yesterday.copy(metric = "碳水"), query("那碳水呢？", yesterday))
+        assertEquals(gap.copy(metric = null), query("今天还缺什么营养", yesterday))
+        assertEquals(QueryKind.REMAINING, query("今天差多少热量", gap).kind)
+        assertEquals(QueryKind.REMAINING, query("热量余量").kind)
+        assertEquals(QueryKind.STATS, query("今天摄入了多少蛋白质", gap).kind)
+        assertEquals(QueryKind.STATS, query("今天吃了多少脂肪").kind)
+        assertNotEquals(QueryKind.GAP, assistantQuery("近三天蛋白质还差多少", today)?.kind)
+        assertNull(assistantQuery("帮我记录一下今天吃了多少蛋白质", today))
+    }
+
     @Test fun dailyBalanceUsesTheSelectedDaysTarget() {
         val query = query("昨天还剩多少热量")
         val settings = com.click.lightmemo.data.AppSettings()
@@ -144,5 +186,32 @@ class AssistantQueriesTest {
         val record = Conversation(listOf(Turn(request = request), Turn(card = card)), 0, 0, "", false, false)
         assertEquals(request, record.title)
         assertEquals(record, Json.decodeFromString<Conversation>(Json.encodeToString(record)))
+    }
+
+    @Test fun datedCaloriesUseAllMealsUnlessAMealIsNamed() {
+        val day = today.minusDays(1).toEpochDay()
+        val dinner = query("昨天晚餐怎么样")
+        val logs = listOf(
+            FoodLog(name = "晚餐", mealType = MealType.DINNER, grams = 420.0,
+                nutrition = Nutrition(970.0, 64.0, 94.0, 38.0), dateEpochDay = day),
+            FoodLog(name = "午餐", mealType = MealType.LUNCH, grams = 300.0,
+                nutrition = Nutrition(520.0, 25.0, 60.0, 20.0), dateEpochDay = day),
+            FoodLog(name = "今天", mealType = MealType.LUNCH, grams = 200.0,
+                nutrition = Nutrition(300.0), dateEpochDay = day + 1),
+        )
+        val state = StatsViewModel.StatsUiState()
+        for (text in listOf("昨天热量情况", "昨天全天热量", "昨天全体热量", "昨天晚上全天热量", "昨天总热量")) {
+            for (last in listOf(null, dinner)) {
+                val request = query(text, last)
+                assertEquals(text, AssistantQuery(QueryKind.STATS, day, day, null, "热量"), request)
+                val card = statsCard(request, state, logs)
+                assertEquals(Nutrition(1490.0, 89.0, 154.0, 58.0), card.calorieTotal)
+                assertEquals(card, Json.decodeFromString<QueryCard>(Json.encodeToString(card)))
+                assertNull(statsCard(request, state, emptyList()).calorieTotal)
+            }
+        }
+        val single = query("昨天晚餐热量", dinner)
+        assertEquals(logs.first().nutrition, statsCard(single, state, logs).calorieTotal)
+        assertEquals(MealType.DINNER, query("那热量呢", dinner).meal)
     }
 }

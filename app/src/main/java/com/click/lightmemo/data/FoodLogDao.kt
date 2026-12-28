@@ -36,6 +36,21 @@ interface FoodLogDao {
     suspend fun update(entity: FoodLogEntity): Int
 
     @Transaction
+    suspend fun applyChange(before: List<FoodLog>, after: List<FoodLog>): List<FoodLog> {
+        val previous = before.associateBy { it.id }
+        before.forEach {
+            require(getById(it.id)?.toDomain() == it) { "记录已变化，请重新查询" }
+        }
+        before.filter { old -> after.none { it.id == old.id } }.forEach { check(deleteById(it.id) == 1) }
+        return after.map { log ->
+            if (log.id in previous) {
+                check(update(log.toEntity()) == 1)
+                log
+            } else log.copy(id = insertAll(listOf(log.toEntity())).single())
+        }
+    }
+
+    @Transaction
     suspend fun mergeBackupLogs(logs: List<FoodLog>): Int {
         val fingerprints = getAll().map { it.toDomain().copy(id = 0L, imageUri = null) }.toMutableSet()
         val additions = logs.filter(fingerprints::add).map { it.toEntity() }

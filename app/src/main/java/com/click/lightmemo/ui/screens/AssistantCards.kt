@@ -3,6 +3,9 @@ package com.click.lightmemo.ui.screens
 import com.click.lightmemo.ui.components.AppSymbols
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import com.click.lightmemo.ui.basic.ContentPressIndication
+import com.click.lightmemo.ui.basic.fadeOnPress
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import com.click.lightmemo.domain.Nutrition
@@ -65,35 +68,37 @@ internal fun AssistantCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = MiuixTheme.colorScheme
-    val textInset = 14.dp
     PlanCard {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val open = if (detail == null) Modifier else Modifier.clickable(
+                val headerPress = remember { MutableInteractionSource() }
+                val open = if (detail == null) Modifier else Modifier.fadeOnPress(headerPress).clickable(
+                    interactionSource = headerPress, indication = null,
                     enabled = detail.enabled, onClickLabel = detail.label, onClick = detail.click,
                 )
-                Column(Modifier.weight(1f).heightIn(min = 44.dp).then(open).padding(start = textInset),
+                Column(Modifier.weight(1f).heightIn(min = 44.dp).then(open),
                     verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
                     Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                     CardNote(caption)
                 }
                 trailing()
                 if (detail != null) {
-                    Box(Modifier.size(44.dp).clickable(enabled = detail.enabled, onClick = detail.click),
-                        contentAlignment = Alignment.Center) {
-                        Icon(AppSymbols.ArrowRight, detail.label, Modifier.size(16.dp),
+                    Box(Modifier.size(32.dp, 44.dp).then(open), contentAlignment = Alignment.CenterEnd) {
+                        Icon(AppSymbols.ArrowRight, detail.label, Modifier.size(16.dp).offset(x = 4.dp),
                             tint = colors.onSurfaceVariantSummary)
                     }
                 }
             }
             Column(Modifier.fillMaxWidth()
                 .background(colors.onSurface.copy(alpha = 0.045f), RoundedCornerShape(14.dp))
-                .padding(textInset, 12.dp),
+                .padding(14.dp, 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
             if (primary != null || secondary != null) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     listOfNotNull(secondary, primary).forEach { action ->
-                        Button(onClick = action.click, enabled = action.enabled, modifier = Modifier.weight(1f),
+                        val press = remember { MutableInteractionSource() }
+                        Button(onClick = action.click, enabled = action.enabled,
+                            modifier = Modifier.weight(1f).fadeOnPress(press), interactionSource = press, indication = null,
                             colors = if (action === primary) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
                             minHeight = 44.dp, insideMargin = PaddingValues(8.dp)) {
                             Text(action.label, fontSize = 14.sp)
@@ -120,7 +125,7 @@ internal fun AssistantCardDivider() {
 }
 
 @Composable
-internal fun Metrics(vararg items: Pair<String, Int>, unit: String = "") {
+internal fun Metrics(vararg items: Pair<String, Int>, unit: String = "", units: List<String> = emptyList()) {
     AssistantCardDivider()
     Row(Modifier.fillMaxWidth()) {
         items.forEachIndexed { index, (label, value) ->
@@ -133,7 +138,7 @@ internal fun Metrics(vararg items: Pair<String, Int>, unit: String = "") {
                 verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(value.toString(), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                    if (unit.isNotEmpty()) CardNote(" $unit")
+                    units.getOrElse(index) { unit }.takeIf { it.isNotEmpty() }?.let { CardNote(" $it") }
                 }
                 CardNote(label)
             }
@@ -149,7 +154,7 @@ internal fun AssistantMealCard(
     val rows = remember(summary) { mealRows(summary) }
     AssistantCard(
         "本餐食物", "共 ${rows.size} 项",
-        primary = CardAction("生成记录", enabled && canRecord, onRecord),
+        primary = CardAction("确认记录", enabled && canRecord, onRecord),
     ) {
         rows.forEach { (name, amount) ->
             SummaryRow(name) { if (amount != null) CardNote(amount) }
@@ -159,7 +164,9 @@ internal fun AssistantMealCard(
 
 @Composable
 internal fun AssistantTrainingButton(onClick: () -> Unit) {
-    Button(onClick = onClick, minHeight = 42.dp, insideMargin = PaddingValues(14.dp, 8.dp)) {
+    val press = remember { MutableInteractionSource() }
+    Button(onClick = onClick, interactionSource = press, indication = null,
+        modifier = Modifier.fadeOnPress(press), minHeight = 42.dp, insideMargin = PaddingValues(14.dp, 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(AppSymbols.Months, contentDescription = null, modifier = Modifier.size(18.dp))
             Text("选择训练日", style = MiuixTheme.textStyles.body2)
@@ -356,8 +363,9 @@ internal fun AssistantQueryCard(
         detail = open,
         trailing = {
             if (preset != null) {
-                Box(Modifier.size(44.dp).clickable(enabled = enabled, onClick = onLike),
-                    contentAlignment = Alignment.Center) {
+                Box(Modifier.size(44.dp).clickable(interactionSource = null,
+                    indication = ContentPressIndication, enabled = enabled, onClick = onLike),
+                    contentAlignment = Alignment.CenterEnd) {
                     Icon(AppSymbols.FavoritesFill, if (liked) "已喜欢" else "喜欢",
                         Modifier.size(20.dp), tint = if (liked) colors.primary else colors.onSurface.copy(alpha = 0.42f))
                 }
@@ -369,6 +377,11 @@ internal fun AssistantQueryCard(
                 val nutrition = presetNutrition(preset)
                 SummaryRow(card.title) { EnergyValue(nutrition.caloriesKcal, "kcal / 份") }
                 NutritionRow(nutrition)
+            }
+            card.calorieTotal != null -> {
+                val scope = query.meal?.label ?: if (start == end) "全天" else "累计"
+                SummaryRow("${scope}摄入") { EnergyValue(card.calorieTotal.caloriesKcal, "kcal") }
+                NutritionRow(card.calorieTotal)
             }
             card.mealAverage != null -> {
                 SummaryRow(card.title) {

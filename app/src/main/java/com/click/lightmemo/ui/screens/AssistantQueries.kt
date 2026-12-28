@@ -13,6 +13,7 @@ internal enum class QueryKind { DISH, STATS, HISTORY, ANALYSIS, REMAINING, GAP, 
 internal data class AssistantQuery(
     val kind: QueryKind, val start: Long, val end: Long, val meal: MealType? = null,
     val metric: String? = null,
+    val excludedFoods: List<String> = emptyList(),
 )
 
 @Serializable
@@ -37,6 +38,7 @@ internal data class QueryCard(
     val report: AssistantReport? = null,
     val historyItems: List<HistoryItem> = emptyList(),
     val historyCount: Int = 0,
+    val calorieTotal: Nutrition? = null,
 ) {
     fun dish() = preset?.let { DishRecommendation(it, presetNutrition(it), 0, emptyList()) }
 }
@@ -48,11 +50,21 @@ private val periodWords = Regex(
 )
 private val mealWords = Regex("早[餐饭]|早上|午[餐饭]|中午|晚[餐饭]|晚上|加餐")
 private val change = Regex("""那?(?:请)?(?:帮我)?(?:换成|改成|改为|换为|调整为|调整到|切换到|切换成|看看|看下|看一下|查一下|只看|看|查|统计|全部|所有)?(?:的)?(?:数据|统计|情况)?[呢啊吧吗？?。，,]*""")
-private val swap = Regex("换一个|换一道|换个|再来一个|再推荐|换一份|换成|改成|不想吃|不要这个|再来一道|换换")
+private val swap = Regex("不吃|不要吃|不喜欢|不要.+|换一个|换一道|换个|再来一个|再推荐|换一份|换成|改成|不想吃|不要这个|再来一道|换换")
 private val history = Regex("吃(了|过|的)(些|点|哪)?什么|喝了什么|吃了啥|吃了哪些|饮食记录|历史记录|查.{0,4}记录|吃过哪些|明细|具体吃了|吃的啥")
 private val analysis = Regex("建议|怎么改|如何改|怎么调整|如何调整|怎么优化|如何优化|怎么搭配|分析|总结|复盘|吃得怎么样|吃得如何|吃的怎么样|饮食怎么样|为什么.*超|均衡|合理吗")
 private val explicitWrite = Regex("^(?:请)?(?:帮我)?(?:记录一下|记一下|记一笔|记录这|补记|制定|创建|修改计划|调整计划)|制定.*计划|安排.*计划")
-private val metricWords = Regex("蛋白质?|碳水(?:化合物)?|脂肪|热量|卡路里|大卡")
+private val metricWords = Regex("蛋白质?|碳水(?:化合物)?|脂肪|总?热量|卡路里|大卡")
+private val targetQuestion = Regex(
+    "缺口|余量|余额|剩余|还剩|剩下?多少|差多少|缺多少|差几克|缺几克|差多远|还[差缺]|不足吗|够了没|达标了没|补足了吗|" +
+        "(?:还(?:需要|要|需|能|可以|得)?(?:再)?(?:补充?|摄入|吃)?|(?:需要|得|要)补充?)多少|补多少|够不够|够了?[吗没]|达标了?[吗没]|超标了?[吗没]|超了多少"
+)
+// A daily macro overview shows intake alongside the goal and the difference.
+private val macroOverview = Regex(
+    "(?:蛋白质?|碳水(?:化合物)?|脂肪)(?:的)?(?:缺口?|缺乏|不足|达标|完成)?(?:的)?情况[呢啊吗？?。，,]*$"
+)
+private val nutritionQuestion = Regex("营养(?:素)?(?:的)?缺口|缺什么营养|营养(?:素)?还?缺什么|还缺哪些营养")
+private val fullDayWords = Regex("全天|整天|一整天|全体|全日|全部餐次|所有餐次")
 
 internal fun needsQueryClarification(text: String, previous: AssistantQuery?): Boolean {
     if (previous == null || explicitWrite.containsMatchIn(text) || wantsPlan(text, false)) return false
@@ -99,8 +111,60 @@ private fun queryDates(match: MatchResult, today: LocalDate): Pair<LocalDate, Lo
     return from to to
 }
 
+private val planEdit = Regex("制定|创建|新建|生成|安排|修改|调整|更改|改成|改为|延长|缩短|删除|取消|重新|开始执行|如何执行|怎么执行|如何完成|怎么完成|明天|后天|下周|下个月")
+private val executionStatus = Regex("执行|完成|进度|达标|落实|达成|遵守|坚持|超标|做得|做的怎么样|怎么样|情况如何|进行得|进行到|跟上|偏离")
+private val executionSummary = Regex("执行情况|执行进度|完成情况|计划情况|热量达标率|达标天数|(?:几|多少)天达标|达标了?(?:几|多少)天|按计划吃")
+private val comparisonWords = Regex("对比|比较|比一?比|比一下|相比|相差|差多少|哪个.*高|哪天.*多")
+
+private fun executionQuery(text: String, today: LocalDate, previous: AssistantQuery?): AssistantQuery? {
+    val period = periodWords.find(text)
+    val rest = period?.let { text.removeRange(it.range) } ?: text
+    if (planEdit.containsMatchIn(text) || periodWords.containsMatchIn(rest) ||
+        Regex("对比|比较|怎么做|怎么吃|吃什么|建议").containsMatchIn(text)) return null
+    val follow = previous?.kind == QueryKind.EXECUTION && period != null && change.matches(rest)
+    val named = "计划" in rest && executionStatus.containsMatchIn(rest)
+    if (!follow && !named && !executionSummary.containsMatchIn(rest)) return null
+    if (period == null) return reportQuery(QueryKind.EXECUTION, today.toEpochDay())
+    val (from, to) = queryDates(period, today) ?: return null
+    return AssistantQuery(QueryKind.EXECUTION, from.toEpochDay(), to.toEpochDay())
+}
+
+private fun mealFor(word: String): MealType = when (word.first()) {
+    '早' -> MealType.BREAKFAST
+    '午', '中' -> MealType.LUNCH
+    '晚' -> MealType.DINNER
+    else -> MealType.SNACK
+}
+
+// Parse both days before the ordinary single-period filter. The later day is always the subject.
+private fun mealComparison(text: String, today: LocalDate, previous: AssistantQuery?): AssistantQuery? {
+    if ("计划" in text || Regex("比较好|比较合适|比较适合|记录一下|记下|补记").containsMatchIn(text)) return null
+    val periods = periodWords.findAll(text).toList()
+    val pair = periods.size == 2
+    if (!comparisonWords.containsMatchIn(text) && !(pair && "比" in text)) return null
+    if (!pair && "差多少" in text) return null
+    val meals = mealWords.findAll(text).map { mealFor(it.value) }.distinct().toList()
+    if (meals.size > 1) return null
+    val meal = meals.singleOrNull() ?: previous?.meal ?: if ("餐次" in text) MealType.LUNCH else return null
+    val anchor = today.toEpochDay()
+    if (periods.isEmpty()) return reportQuery(QueryKind.COMPARE, anchor, meal)
+    if (periods.size > 2) return null
+    val week = periods.firstOrNull { it.value in listOf("近7天", "近七天", "最近7天", "最近七天") }
+    if (week != null && periods.all { it == week || it.value in listOf("今天", "今日") })
+        return reportQuery(QueryKind.COMPARE, anchor, meal, 7)
+    val days = periods.map {
+        val (from, to) = queryDates(it, today) ?: return null
+        if (from != to) return null
+        from.toEpochDay()
+    }
+    if (days.size == 1 && days.single() in (anchor - 1)..anchor)
+        return reportQuery(QueryKind.COMPARE, anchor, meal)
+    if (days.max() - days.min() != 1L) return null
+    return reportQuery(QueryKind.COMPARE, days.max(), meal)
+}
+
 internal fun assistantQuery(
-    text: String, today: LocalDate, previous: AssistantQuery? = null, inferred: QueryKind? = null,
+    text: String, today: LocalDate, previous: AssistantQuery? = null,
 ): AssistantQuery? {
     val compact = text.filterNot { it.isWhitespace() }
     if (explicitWrite.containsMatchIn(compact)) return null
@@ -112,21 +176,12 @@ internal fun assistantQuery(
     }
     if (previous?.kind == QueryKind.COMPARE && intent in listOf("对比前7天", "对比近7天", "对比前一天", "对比昨天"))
         return reportQuery(QueryKind.COMPARE, previous.end, previous.meal, if ("7" in intent) 7 else 1)
-    val macro = macroNames.firstOrNull { intent in listOf("${it}缺口", "今天还差多少$it", "${it}还差多少", "今日${it}缺口") ||
-        (previous?.kind == QueryKind.GAP && intent in listOf(it, "${it}呢", "换成$it", "看看$it")) }
-    if (macro != null) return reportQuery(QueryKind.GAP, anchor).copy(metric = macro)
     if (intent == "摄入概览") return AssistantQuery(QueryKind.STATS, anchor, anchor)
-    if (intent in listOf("营养缺口", "今日营养缺口", "今天还缺什么营养", "今天的营养缺口", "今天营养缺口"))
-        return reportQuery(QueryKind.GAP, anchor)
     val period = intent.removePrefix("上周").removePrefix("本周").removePrefix("这周").removePrefix("的")
     val weekAnchor = if (intent.startsWith("上周")) anchor - 7 else anchor
-    if (period in listOf("计划执行", "计划执行情况", "计划完成度", "计划执行进度"))
-        return reportQuery(QueryKind.EXECUTION, weekAnchor)
+    executionQuery(intent, today, previous)?.let { return it }
     if (period in listOf("饮食周报", "周报")) return reportQuery(QueryKind.WEEK, weekAnchor)
-    val compare = Regex("(?:今天)?(早餐|午餐|晚餐|加餐|餐次)(?:对比|比较)(昨天|近7天|近七天)?").matchEntire(intent)
-    if (compare != null) return reportQuery(QueryKind.COMPARE, anchor,
-        MealType.entries.find { it.label == compare.groupValues[1] } ?: previous?.meal,
-        if (compare.groupValues[2].startsWith("近")) 7 else 1)
+    mealComparison(intent, today, previous)?.let { return it }
     if ("计划" in compact) return null
     if (Regex("^(请)?(帮我)?(记录|记下|补记)").containsMatchIn(compact) && !history.containsMatchIn(compact)) return null
     if (Regex("比较|对比|明天|后天|下周|下个月").containsMatchIn(compact) && !Regex("吃什么|推荐").containsMatchIn(compact)) return null
@@ -134,13 +189,7 @@ internal fun assistantQuery(
     val dates = match?.let { queryDates(it, today) ?: return null }
     val rest = match?.let { compact.removeRange(it.range) } ?: compact
     if (periodWords.containsMatchIn(rest)) return null
-    val meal = when (mealWords.find(rest)?.value?.first()) {
-        '早' -> MealType.BREAKFAST
-        '午', '中' -> MealType.LUNCH
-        '晚' -> MealType.DINNER
-        '加' -> MealType.SNACK
-        else -> null
-    }
+    val meal = mealWords.find(rest)?.let { mealFor(it.value) }
     val metric = when (metricWords.find(rest)?.value?.first()) {
         '蛋' -> "蛋白质"
         '碳' -> "碳水"
@@ -148,9 +197,32 @@ internal fun assistantQuery(
         null -> null
         else -> "热量"
     }
-    val allMeals = rest.matches(Regex("(?:换成|改成|看|查看)?(?:全天|全部餐次|所有餐次|全部)[呢？?]?"))
-    val filterOnly = change.matches(metricWords.replace(mealWords.replace(rest, ""), "").replace("的", ""))
+    val allMeals = fullDayWords.containsMatchIn(rest) || rest.matches(Regex("(?:换成|改成|看|查看)?(?:全天|全部餐次|所有餐次|全部)[呢？?]?"))
+    val filterOnly = change.matches(fullDayWords.replace(metricWords.replace(mealWords.replace(rest, ""), ""), "").replace("的", ""))
     val follow = previous != null && (allMeals || filterOnly && (dates != null || meal != null || metric != null))
+    // A gap compares one day's intake against that day's goal, never a single meal or a date range.
+    val lastGap = previous?.takeIf { it.kind == QueryKind.GAP }
+    val gapFollow = lastGap != null && filterOnly && (metric != null || dates != null || allMeals) &&
+        !Regex("统计|摄入|总量|情况").containsMatchIn(rest)
+    val asksTarget = targetQuestion.containsMatchIn(rest) ||
+        (metric in macroNames && macroOverview.containsMatchIn(rest) &&
+            !Regex("摄入|统计|总量|平均|日均").containsMatchIn(rest))
+    if (meal == null && dates?.first == dates?.second && !history.containsMatchIn(rest) &&
+        !Regex("蛋白粉|蛋白棒|蛋白饮|推荐|吃什么|怎么补").containsMatchIn(rest)) {
+        val context = previous?.takeIf {
+            it.start == it.end && it.meal == null && (it.kind == QueryKind.GAP ||
+                it.kind == QueryKind.STATS && it.metric != null && metric == null && asksTarget)
+        }
+        val day = dates?.first?.toEpochDay() ?: context?.start ?: anchor
+        val general = nutritionQuestion.containsMatchIn(rest)
+        val nutrient = metric ?: context?.metric
+        if (general || (asksTarget || gapFollow) && (nutrient in macroNames || nutrient == null && lastGap != null)) {
+            return reportQuery(QueryKind.GAP, day).copy(metric = if (general) null else nutrient)
+        }
+        if (nutrient == "热量" && (asksTarget || gapFollow)) {
+            return AssistantQuery(QueryKind.REMAINING, day, day)
+        }
+    }
     val evaluation = Regex("怎么样|咋样|如何|好不好|好[吗么]|多不多|多吗|偏高|高不高|合适吗|合理不|有何问题|表现|趋势|变化|波动")
     val kind = when {
         (meal != null || dates != null || previous != null || "饮食" in rest) &&
@@ -168,22 +240,34 @@ internal fun assistantQuery(
         dates != null && filterOnly && (previous != null || match?.groups?.get(2) != null || meal != null) -> QueryKind.STATS
         Regex("吃什么|吃点啥|吃啥|吃点什么|推荐.*(吃|菜|餐|饭|食物)").containsMatchIn(rest) ||
             previous?.kind == QueryKind.DISH && (swap.containsMatchIn(rest) || follow && meal != null) -> QueryKind.DISH
-        else -> inferred ?: return null
+        else -> return null
     }
     val monday = today.minusDays(today.dayOfWeek.value - 1L)
     val (from, to) = when {
         kind == QueryKind.DISH -> today to today
         dates != null -> dates
+        allMeals && previous == null -> today to today
         previous != null && (follow || metric != null || meal != null || kind == QueryKind.ANALYSIS ||
             kind == QueryKind.HISTORY || kind == QueryKind.REMAINING && previous.start == previous.end) ->
             LocalDate.ofEpochDay(previous.start) to LocalDate.ofEpochDay(previous.end)
         kind == QueryKind.REMAINING || kind == QueryKind.HISTORY -> today to today
         else -> monday to monday.plusDays(6)
     }
-    val selectedMeal = if (allMeals || kind == QueryKind.REMAINING) null else meal ?: previous?.meal.takeIf {
+    // A new date and metric specify a fresh scope. Date-only follow-ups keep the meal.
+    val dailyMetric = dates != null && metric != null && meal == null
+    val selectedMeal = if (allMeals || dailyMetric || kind == QueryKind.REMAINING) null else meal ?: previous?.meal.takeIf {
         val keepsFilter = follow || metric != null || kind == QueryKind.DISH || kind == QueryKind.ANALYSIS ||
             (kind == QueryKind.HISTORY && dates == null && "全天" !in rest)
         keepsFilter && (previous?.kind == QueryKind.DISH) == (kind == QueryKind.DISH)
+    }
+    if (kind == QueryKind.DISH) {
+        val prior = previous?.takeIf { it.kind == QueryKind.DISH }
+        val avoid = Regex("(?:不想吃|不喜欢|不吃|不要吃|不要)([^，。！？,、]+)").find(rest)
+            ?.groupValues?.get(1)?.trimEnd('了', '吧')?.takeUnless { it in listOf("这个", "这道", "它", "") }
+        val excluded = if ("都可以" in rest || "不限" in rest) emptyList()
+            else (prior?.excludedFoods.orEmpty() + listOfNotNull(avoid)).distinct()
+        val focus = metric ?: previous?.takeIf { it.kind == QueryKind.GAP || it.kind == QueryKind.DISH }?.metric
+        return AssistantQuery(kind, anchor, anchor, selectedMeal, focus, excluded)
     }
     val selectedMetric = if (kind == QueryKind.STATS) metric ?: previous?.metric.takeIf { follow } else null
     return AssistantQuery(kind, from.toEpochDay(), to.toEpochDay(), selectedMeal, selectedMetric)
@@ -217,6 +301,7 @@ internal fun statsCard(query: AssistantQuery, state: StatsViewModel.StatsUiState
         }
     } else null
     var intake: IntakeSummary? = null
+    var calorieTotal: Nutrition? = null
     var preview = emptyList<HistoryItem>()
     val lines = buildList {
         if (query.kind == QueryKind.HISTORY) {
@@ -236,6 +321,9 @@ internal fun statsCard(query: AssistantQuery, state: StatsViewModel.StatsUiState
                 add("这段时间暂无对应记录")
             } else {
                 val total = entries.fold(Nutrition()) { sum, entry -> sum + entry.nutrition }
+                if (query.metric == "热量" || (query.metric == null && query.kind == QueryKind.STATS)) {
+                    calorieTotal = total
+                }
                 val value = when (query.metric) {
                     "蛋白质" -> total.proteinG
                     "碳水" -> total.carbsG
@@ -296,7 +384,7 @@ internal fun statsCard(query: AssistantQuery, state: StatsViewModel.StatsUiState
         }
     } else null
     return QueryCard(query, title, lines, intake = intake, insight = insight,
-        historyItems = preview, historyCount = if (query.kind == QueryKind.HISTORY) entries.size else 0,
+        calorieTotal = calorieTotal, historyItems = preview, historyCount = if (query.kind == QueryKind.HISTORY) entries.size else 0,
         mealAverage = mealAverage, mealDays = mealTotals.size, observation = observation)
 }
 
@@ -310,7 +398,18 @@ internal suspend fun StatsViewModel.queryCard(
     val ranked = RecommendationEngine.rank(query.meal?.let {
         context.copy(mealFrequency = state.foodMealFrequency[it].orEmpty())
     } ?: context)
-    val dish = RecommendationEngine.pick(ranked, recent)
+    val allowed = ranked.filterNot { candidate ->
+        query.excludedFoods.any { food ->
+            food in candidate.preset.name || candidate.preset.components.any { food in it.name }
+        }
+    }
+    val choices = when (query.metric) {
+        "蛋白质" -> allowed.sortedByDescending { it.nutrition.proteinG }
+        "碳水" -> allowed.sortedByDescending { it.nutrition.carbsG }
+        "脂肪" -> allowed.sortedByDescending { it.nutrition.fatG }
+        else -> allowed
+    }
+    val dish = RecommendationEngine.pick(choices, recent)
         ?: return QueryCard(query, "吃什么", listOf("暂无可推荐的菜品"))
     return QueryCard(query, dish.preset.name, listOf(
         "${dish.preset.defaultGrams.roundToInt()} g · ${dish.nutrition.caloriesKcal.roundToInt()} kcal",

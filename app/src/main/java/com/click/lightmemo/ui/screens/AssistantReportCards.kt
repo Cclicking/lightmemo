@@ -54,8 +54,8 @@ internal fun ReportCard(card: QueryCard, r: AssistantReport, range: String, enab
                     SummaryRow(macroNames[selected] + if (n <= goal) "还差" else "超出目标") {
                         EnergyValue(kotlin.math.abs(goal - n), "g")
                     }
-                    Metrics("已摄入 (g)" to n.roundToInt(), "目标 (g)" to goal.roundToInt(),
-                        "完成度 (%)" to if (goal > 0) (100 * n / goal).roundToInt() else 0)
+                    Metrics("已摄入" to n.roundToInt(), "目标" to goal.roundToInt(),
+                        "完成度" to if (goal > 0) (100 * n / goal).roundToInt() else 0, units = listOf("g", "g", "%"))
                 }
             }
         }

@@ -21,6 +21,7 @@ sealed interface AddStep {
         val originalResult: MealRecognition = result,
         val unassistedResult: MealRecognition = result,
         val memorySuggestions: List<com.click.lightmemo.domain.PersonalFoodSuggestion> = emptyList(),
+        val assistantReviewId: String? = null,
     ) : AddStep
 
     /** 文字录入：名称 / 计量 / 自动识别 / 手动录入入口 */

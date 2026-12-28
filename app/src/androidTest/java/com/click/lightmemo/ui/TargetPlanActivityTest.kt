@@ -443,6 +443,7 @@ class TargetPlanActivityTest {
     }
 
     @Test fun assistantDraftAdjustsAndSwapsBeforeSaving() {
+        val opened = java.util.concurrent.atomic.AtomicBoolean()
         val app = instrumentation.targetContext.applicationContext as FoodApp
         val activity = instrumentation.startActivitySync(Intent(app, CalorieTargetActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as CalorieTargetActivity
@@ -468,7 +469,7 @@ class TargetPlanActivityTest {
                             top.yukonga.miuix.kmp.basic.Scaffold {
                                 AssistantScreen(thread, viewModel(), viewModel(), settings,
                                     PaddingValues(vertical = 48.dp), rememberLazyListState(), covered = false,
-                                    stats = viewModel(), onStats = { _, _ -> }, onDishes = {}, onDetail = {}, onFood = {},
+                                    stats = viewModel(), onStats = { _, _ -> }, onDishes = {}, onDetail = {}, onFood = { opened.set(true) },
                                     inputBackdrop = com.kyant.backdrop.backdrops.rememberLayerBackdrop())
                             }
                         }
@@ -496,21 +497,19 @@ class TargetPlanActivityTest {
                 assertTrue(draft.items.first().food.name != "米饭")
                 assertTrue(kotlin.math.abs(draft.calories - 285) < 4)
             }
-            // Persistence checks run only on a disposable emulator, never in the default device suite.
-            if (InstrumentationRegistry.getArguments().getString("disposableMealTest") == "true") {
-                val before = runBlocking { app.foodLogRepository.readAll() }.map { it.id }.toSet()
-                val thread = androidx.lifecycle.ViewModelProvider(activity)[AssistantThread::class.java]
-                val expected = requireNotNull(thread.draft)
-                click("确认记录")
-                instrumentation.runOnMainSync { thread.confirmDraft(expected) }
-                waitFor("草稿已写入") {
-                    nodes(automation.rootInActiveWindow).firstOrNull { it.text?.toString()?.contains("已记录今日") == true }
-                }
-                val saved = runBlocking { app.foodLogRepository.readAll() }.filterNot { it.id in before }
-                assertEquals(expected.items.size, saved.size)
-                assertEquals(expected.calories, saved.sumOf { it.nutrition.caloriesKcal }, 0.01)
-                assertTrue(saved.all { it.mealType == expected.meal })
+            val before = runBlocking { app.foodLogRepository.readAll() }.map { it.id }
+            click("确认记录")
+            instrumentation.waitForIdleSync()
+            instrumentation.runOnMainSync {
+                val provider = androidx.lifecycle.ViewModelProvider(activity)
+                val vm = provider[com.click.lightmemo.viewmodel.AddFoodViewModel::class.java]
+                val review = vm.uiState.value.step as com.click.lightmemo.viewmodel.AddStep.Review
+                val thread = provider[AssistantThread::class.java]
+                assertEquals(requireNotNull(thread.draft).calories, review.result.nutrition.caloriesKcal, 0.01)
+                assertTrue(review.assistantReviewId != null)
             }
+            assertTrue(opened.get())
+            assertEquals(before, runBlocking { app.foodLogRepository.readAll() }.map { it.id })
         } finally {
             instrumentation.runOnMainSync { activity.finish() }
         }
@@ -555,7 +554,7 @@ class TargetPlanActivityTest {
             click("发送")
             waitForText("牛奶")
             waitForText("鸡蛋")
-            waitForText("生成记录")
+            waitForText("确认记录")
             assertEquals(3, calls.get())
         } finally {
             instrumentation.runOnMainSync { activity.finish() }

@@ -99,6 +99,7 @@ fun AddFoodRoute(
     palette: FoodPaletteColors = FoodPaletteColors.Default,
     pendingAddAction: com.click.lightmemo.ShortcutAddAction? = null,
     onPendingAddActionConsumed: () -> Unit = {},
+    onAssistantSaved: (String) -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsState()
     val settings by viewModel.settings.collectAsState()
@@ -215,6 +216,7 @@ fun AddFoodRoute(
     }
 
     ComponentDatabaseOverlay(
+        palette = palette,
         searchState = state.databaseSearch,
         adding = false,
         onDismiss = viewModel::closeComponentSearch,
@@ -487,7 +489,10 @@ fun AddFoodRoute(
                         onReplaceDish = viewModel::replaceDish,
                         error = state.error,
                         onSave = {
-                            viewModel.saveRecognized(step.result, step.imageUri, onDone)
+                            viewModel.saveRecognized(step.result, step.imageUri) {
+                                step.assistantReviewId?.let(onAssistantSaved)
+                                onDone()
+                            }
                         },
                         listState = listState,
                         palette = palette,

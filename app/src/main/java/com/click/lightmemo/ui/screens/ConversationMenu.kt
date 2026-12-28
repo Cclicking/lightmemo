@@ -1,5 +1,9 @@
 package com.click.lightmemo.ui.screens
 
+import com.click.lightmemo.ui.components.AnimatedOverlayDialog
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.graphics.Color
 import com.click.lightmemo.ui.basic.LiquidTopBarButton
@@ -77,6 +81,9 @@ internal fun BoxScope.ConversationPopup(
     // The app supplies a standalone NavigationEventDispatcher, so handle Activity back here.
     BackHandler(enabled = menu.expanded) { menu.expanded = false }
     val recent = thread.recent
+    var confirm by remember(thread.id) { mutableStateOf(false) }
+    AssistantConfirm(confirm, "清空对话记录？", "将删除全部 ${recent.size} 条助手对话，无法恢复。已保存的饮食记录和计划会保留。", "清空",
+        { confirm = false }, { confirm = false; thread.clearHistory(plan) })
     fun select(id: String?) {
         if (!menu.expanded) return
         menu.expanded = false
@@ -102,6 +109,24 @@ internal fun BoxScope.ConversationPopup(
                     }
                 }
             }
+            if (recent.size > 3) {
+                GlassPopupItem("清空记录", onClick = {
+                    menu.expanded = false
+                    confirm = true
+                }, icon = AppSymbols.Delete, modifier = Modifier.height(52.dp))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun AssistantConfirm(show: Boolean, title: String, summary: String, action: String,
+    dismiss: () -> Unit, accept: () -> Unit) {
+    AnimatedOverlayDialog(show = show, title = title, summary = summary, onDismissRequest = dismiss) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(onClick = dismiss, modifier = Modifier.weight(1f)) { Text("取消") }
+            Button(onClick = accept, modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.buttonColorsPrimary()) { Text(action) }
         }
     }
 }

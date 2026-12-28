@@ -3,6 +3,7 @@ package com.click.lightmemo.ui.screens
 import com.click.lightmemo.data.PresetFood
 import com.click.lightmemo.domain.*
 import kotlinx.serialization.Serializable
+import com.click.lightmemo.viewmodel.buildManualMealRecognition
 
 @Serializable
 internal data class DraftItem(val food: PresetFood, val grams: Double) {
@@ -48,4 +49,14 @@ internal fun replacements(source: DraftItem, foods: List<PresetFood>): List<Draf
     }.sortedBy { item ->
         item.nutrition.macrosList().zip(source.nutrition.macrosList()).sumOf { (a, b) -> kotlin.math.abs(a - b) }
     }
+}
+
+internal fun AssistantDraft.reviewResult(): MealRecognition {
+    val dishes = items.map { item ->
+        val base = buildManualMealRecognition(item.food.name, item.grams, item.nutrition).dishes.single()
+        val components = item.log(meal, 0, 0, 0).components
+        if (components.isEmpty() || components.any { it.nutritionReference == null }) base
+        else base.copy(components = components)
+    }
+    return MealRecognition(false, meal.label, dishes, 1.0, emptyList())
 }

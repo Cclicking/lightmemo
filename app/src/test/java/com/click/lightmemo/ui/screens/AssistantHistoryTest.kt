@@ -21,6 +21,56 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = FoodApp::class)
 class AssistantHistoryTest {
+    @Test fun clearOnlyAfterThreeAndReviewBeforeSaving(): Unit = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<FoodApp>()
+        Dispatchers.setMain(Dispatchers.Unconfined)
+        val plan = TargetPlanViewModel(app)
+        val dir = File(app.cacheDir, "history-test")
+        val thread = AssistantThread(app, app.recognitionClient, dir)
+        val food = com.click.lightmemo.viewmodel.AddFoodViewModel(app)
+        try {
+            withTimeout(15000) {
+                repeat(3) {
+                    thread.localReply("问题$it", "回答")
+                    thread.select(null, plan)
+                    while (thread.loading) delay(10)
+                }
+                thread.refresh()
+                assertEquals(3, thread.recent.size)
+                thread.clearHistory(plan)
+                thread.refresh()
+                assertEquals(3, thread.recent.size)
+                val stats = com.click.lightmemo.viewmodel.StatsViewModel(app)
+                try {
+                    thread.send("晚餐吃什么", app.settingsRepository.settings.first(), plan, stats = stats)
+                    while (thread.loading) delay(10)
+                    val index = thread.turns.lastIndex
+                    val before = app.foodLogRepository.readAll()
+                    assertTrue(thread.openDish(index, food))
+                    val review = food.uiState.value.step as com.click.lightmemo.viewmodel.AddStep.Review
+                    assertEquals(com.click.lightmemo.domain.MealType.DINNER, food.uiState.value.mealType)
+                    assertNotNull(review.assistantReviewId)
+                    assertEquals(before, app.foodLogRepository.readAll())
+                    assertFalse(thread.turns[index].card!!.recorded)
+                    thread.refresh()
+                    assertEquals(4, thread.recent.size)
+                    thread.clearHistory(plan)
+                    while (thread.loading) delay(10)
+                    thread.refresh()
+                    assertTrue(thread.recent.isEmpty())
+                    assertTrue(thread.turns.isEmpty())
+                } finally {
+                    stats.viewModelScope.cancel()
+                }
+            }
+        } finally {
+            food.viewModelScope.cancel()
+            thread.viewModelScope.cancel()
+            plan.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
     @Test fun localCardsAndFollowUpsSurviveReopeningWithoutApi(): Unit = runBlocking {
         val app = ApplicationProvider.getApplicationContext<FoodApp>()
         Dispatchers.setMain(Dispatchers.Unconfined)
@@ -31,8 +81,13 @@ class AssistantHistoryTest {
         try {
             withTimeout(20_000) {
                 suspend fun query(text: String): QueryCard {
+                    val index = thread.turns.size
+                    thread.input = text
                     thread.send(text, settings, plan, stats = stats)
+                    assertEquals(text, thread.turns[index].request)
+                    assertEquals("", thread.input)
                     while (thread.loading) delay(10)
+                    assertEquals(index + 2, thread.turns.size)
                     assertNull(thread.warning)
                     return requireNotNull(thread.turns.last().card)
                 }
@@ -43,10 +98,19 @@ class AssistantHistoryTest {
                 assertEquals(recent.query.end - 2, recent.query.start)
                 val before = thread.turns.toList()
                 thread.send("换个范围", settings, plan, stats = stats)
-                assertNotNull(thread.warning)
-                assertEquals(before, thread.turns.toList())
+                assertEquals(before, thread.turns.take(before.size))
+                assertEquals("换个范围", thread.turns[before.size].request)
+                assertTrue(thread.turns.last().reply.orEmpty().contains("时间或指标"))
                 assertTrue(thread.turns.none { it.food != null })
                 assertEquals(week.query.start - 7, query("上周呢").query.start)
+                thread.planning = true
+                val execution = query("今天饮食计划执行得怎么样")
+                assertEquals(QueryKind.EXECUTION, execution.query.kind)
+                assertEquals(1, requireNotNull(execution.report).days.size)
+                val dinner = query("昨天今天晚餐对比")
+                assertEquals(QueryKind.COMPARE, dinner.query.kind)
+                assertEquals(com.click.lightmemo.domain.MealType.DINNER, dinner.query.meal)
+                assertEquals(2, requireNotNull(dinner.report).days.size)
                 val dish = requireNotNull(query("吃什么").preset)
                 val id = thread.id
                 val turns = thread.turns.toList()

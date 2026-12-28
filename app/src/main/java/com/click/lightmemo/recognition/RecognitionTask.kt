@@ -44,6 +44,7 @@ data class RecognitionRequest(
     val replaceDishId: String? = null,
     /** null asks on a hit; true reuses it; false forces a new recognition. */
     val reuseImageCache: Boolean? = null,
+    val assistantReviewId: String? = null,
 )
 
 @Serializable

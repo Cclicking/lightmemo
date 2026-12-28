@@ -46,8 +46,22 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
+internal data class WelcomeExamples(val record: String, val report: String, val suggestion: String)
+
+internal val localExamples = listOf(
+    WelcomeExamples("今天早餐和昨天一样", "今天还差多少蛋白质？", "晚餐吃什么好？"),
+    WelcomeExamples("昨天午餐吃了什么？", "看看本周饮食周报", "今天还能吃多少热量？"),
+    WelcomeExamples("把今天午餐的米饭改成150克", "近三天的热量统计", "推荐一份早餐"),
+    WelcomeExamples("刚才那顿算午餐", "昨天和今天晚餐热量对比", "本周计划执行得怎么样？"),
+    WelcomeExamples("删除今天早餐的牛奶", "分析最近一周的饮食", "今天还缺哪些营养？"),
+)
+
+internal val allExamples = listOf(
+    WelcomeExamples("早餐吃了两个鸡蛋和一杯牛奶", "今天摄入了多少热量？", "制定一周减脂计划"),
+) + localExamples
+
 @Composable
-internal fun AssistantWelcome(enabled: Boolean, onExample: (String) -> Unit) {
+internal fun AssistantWelcome(enabled: Boolean, examples: WelcomeExamples, onExample: (String) -> Unit) {
     val hour by produceState(LocalTime.now().hour) {
         while (true) {
             value = LocalTime.now().hour
@@ -88,7 +102,7 @@ internal fun AssistantWelcome(enabled: Boolean, onExample: (String) -> Unit) {
         fun Example(example: String, icon: ImageVector, tint: Color) {
             val interaction = remember { MutableInteractionSource() }
             Row(
-                width.heightIn(min = 52.dp)
+                width.heightIn(min = 48.dp)
                     .fadeOnPress(interaction)
                     .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = Role.Button) {
                         onExample(example)
@@ -109,9 +123,9 @@ internal fun AssistantWelcome(enabled: Boolean, onExample: (String) -> Unit) {
                 }
             }
         }
-        Example("帮我记录今天的早餐", AppSymbols.Notes, Color(0xFFE7A448))
-        Example("制定一周减脂计划", AppSymbols.Months, Color(0xFF42B79A))
-        Example("今晚吃点什么好？", AppSymbols.Messages, colors.primary)
+        Example(examples.record, AppSymbols.Notes, Color(0xFFE7A448))
+        Example(examples.report, AppSymbols.Years, Color(0xFF42B79A))
+        Example(examples.suggestion, AppSymbols.Messages, colors.primary)
     }
 }
 
@@ -154,13 +168,16 @@ internal fun AssistantComposer(
                 val shortcutSize = with(androidx.compose.ui.platform.LocalDensity.current) {
                     minOf(14f, ((expandedWidth - 104.dp) / 13f).toSp().value).sp
                 }
-                Row(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceAround,
+                ) {
                     @Composable
                     fun Shortcut(label: String, icon: ImageVector, active: Boolean = true, action: () -> Unit) {
                         val press = remember { MutableInteractionSource() }
                         val color = if (active) tint else tint.copy(alpha = 0.35f)
                         Row(
-                            Modifier.weight(label.length + 1.5f).heightIn(min = 48.dp).fadeOnPress(press).clickable(
+                            Modifier.heightIn(min = 48.dp).fadeOnPress(press).clickable(
                                 interactionSource = press, indication = null, enabled = active, role = Role.Button,
                             ) {
                                 menuOpen = false

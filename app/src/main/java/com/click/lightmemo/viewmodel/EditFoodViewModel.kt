@@ -276,6 +276,7 @@ class EditFoodViewModel(app: Application, private val savedState: SavedStateHand
             it.copy(
                 query = displayQuery,
                 loading = true,
+                results = listOfNotNull(it.pinnedReference),
                 error = null,
                 initialLookupQuery = if (keepInitialLookupQuery) it.initialLookupQuery else null,
             )

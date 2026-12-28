@@ -3,6 +3,11 @@ package com.click.lightmemo.ui.screens
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.unit.sp
+import com.click.lightmemo.ui.basic.fadeOnPress
+import com.click.lightmemo.domain.PersonalFoodSuggestion
+import kotlin.math.roundToInt
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -144,6 +149,13 @@ internal fun ReviewContent(
             item { RecognitionStatusCard(recognitionStage, onCancelRecognition) }
         }
 
+        if (result.dishes.isEmpty() && (recognizing || error != null)) {
+            if (!recognizing && error != null) item {
+                RecognitionErrorRow(error = error, canRetry = canRetryRecognition, onRetry = onRetryRecognition)
+            }
+            return@LazyColumn
+        }
+
         items(result.dishes.filter { it.nutritionLabel != null }, key = { "label-${it.id}" }) { dish ->
             NutritionLabelResultCard(dish, !recognizing, onWeightChange)
         }
@@ -196,37 +208,6 @@ internal fun ReviewContent(
 
         // 每道菜一张可折叠卡片
         items(editableDishes, key = { it.id }) { dish ->
-            memorySuggestions.find { it.dishId == dish.id }?.let { suggestion ->
-                val memory = suggestion.match.memory
-                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = if (suggestion.match.kind == com.click.lightmemo.domain.MemoryMatchKind.SIMILAR) {
-                            "与历史记录「${memory.canonicalName}」相近，仅供参考"
-                        } else {
-                            "根据你过去 ${memory.useCount} 次记录，${dish.name} 通常约 ${memory.minGrams.toInt()}–${memory.maxGrams.toInt()}g"
-                        },
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                    if (suggestion.referenceApplied) Text("已参考你的历史食物匹配", style = MiuixTheme.textStyles.footnote2)
-                    if (suggestion.accepted) {
-                        Text("已使用历史份量与组成，请确认", style = MiuixTheme.textStyles.footnote2)
-                    } else {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (suggestion.match.canApply) Button(
-                                onClick = { onAcceptMemory(dish.id) }, enabled = !recognizing,
-                                modifier = Modifier.weight(1f),
-                            ) { Text("使用历史建议") }
-                            Button(
-                                onClick = { onIgnoreMemory(dish.id) },
-                                enabled = !recognizing,
-                                modifier = Modifier.weight(1f),
-                                colors = sheetSecondaryButtonColors(enabled = !recognizing),
-                            ) { Text("忽略建议") }
-                        }
-                    }
-                }
-            }
             DishResultCard(
                 dish = dish,
                 replacing = dish.id == replacingDishId,
@@ -246,6 +227,12 @@ internal fun ReviewContent(
                 },
                 enabled = !recognizing,
                 showNameHint = dish.id == nameHintDishId,
+                history = {
+                    memorySuggestions.find { it.dishId == dish.id }?.let { suggestion ->
+                        HistorySuggestionSection(suggestion, enabled = !recognizing,
+                            onIgnore = { onIgnoreMemory(dish.id) }, onAccept = { onAcceptMemory(dish.id) })
+                    }
+                },
             )
         }
 
@@ -324,3 +311,54 @@ private fun MacroRing(label: String, value: Double, target: Float, color: Color,
     }
 }
 
+
+@Composable
+private fun HistorySuggestionSection(
+    suggestion: PersonalFoodSuggestion, enabled: Boolean,
+    onIgnore: () -> Unit, onAccept: () -> Unit,
+) {
+    val colors = MiuixTheme.colorScheme
+    val memory = suggestion.match.memory
+    val similar = suggestion.match.kind == com.click.lightmemo.domain.MemoryMatchKind.SIMILAR
+    val min = memory.minGrams.roundToInt()
+    val max = memory.maxGrams.roundToInt()
+    val range = if (min == max) "$min g" else "$min–$max g"
+    Spacer(Modifier.fillMaxWidth().height(1.dp).background(colors.onSurface.copy(alpha = 0.08f)))
+    Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (suggestion.accepted) "已采用历史建议" else "历史建议",
+                modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            if (!similar && suggestion.match.canApply && !suggestion.accepted) {
+                Text("${memory.typicalGrams.roundToInt()} g", fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold, color = colors.onSurfaceVariantSummary)
+            }
+        }
+        val description = when {
+            suggestion.accepted -> "已按历史记录更新份量和组成，请核对。"
+            similar -> "与历史记录「${memory.canonicalName}」相近，常见份量为 $range，仅供参考。"
+            else -> "过去 ${memory.useCount} 次记录，常见份量 $range"
+        }
+        Text(description, fontSize = 13.sp, color = colors.onSurfaceVariantSummary)
+        if (!suggestion.accepted) {
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val canApply = suggestion.match.canApply
+                listOf(false, true).forEach { accept ->
+                    if (!accept || canApply) {
+                        val press = remember { MutableInteractionSource() }
+                        val tint = colors.onSurface
+                        Button(onClick = if (accept) onAccept else onIgnore, enabled = enabled,
+                            modifier = Modifier.weight(1f).fadeOnPress(press),
+                            interactionSource = press, indication = null,
+                            minHeight = 40.dp, insideMargin = PaddingValues(8.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                color = tint.copy(alpha = 0.055f), contentColor = tint,
+                            )) {
+                            Text(if (accept) "采用建议" else "忽略", fontSize = 14.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Spacer(Modifier.fillMaxWidth().height(1.dp).background(colors.onSurface.copy(alpha = 0.08f)))
+}

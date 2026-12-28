@@ -24,6 +24,33 @@ class AssistantReportTest {
         assertEquals(MealType.DINNER, assistantQuery("晚餐对比近7天", today)?.meal)
     }
 
+    @Test fun executionQuestionsRespectDatesAndLeavePlanEditsAlone() {
+        val week = reportQuery(QueryKind.EXECUTION, day)
+        for (text in listOf("我的饮食计划执行得怎么样？", "计划进度", "看看这周计划完成情况", "计划完成了多少",
+            "这周有几天达标", "本周热量达标率", "本周计划执行")) {
+            assertEquals(text, week, assistantQuery(text, today))
+        }
+        assertEquals(reportQuery(QueryKind.EXECUTION, day - 7), assistantQuery("那上周呢", today, week))
+        assertEquals(AssistantQuery(QueryKind.EXECUTION, day, day), assistantQuery("今天计划执行如何", today))
+        assertEquals(AssistantQuery(QueryKind.EXECUTION, day - 6, day), assistantQuery("最近七天计划达标情况", today))
+        for (text in listOf("制定计划", "帮我调整饮食计划", "怎么执行计划", "下周计划怎么安排", "修改计划进度"))
+            assertNull(text, assistantQuery(text, today))
+    }
+
+    @Test fun dinnerComparisonParsesBothDateOrdersAndFiltersOtherMeals() {
+        val expected = reportQuery(QueryKind.COMPARE, day, MealType.DINNER)
+        for (text in listOf("昨天今天晚餐对比", "今天和昨天的晚餐比一下", "对比昨天晚饭和今天晚餐",
+            "昨日、今日晚餐热量相差多少", "晚餐对比昨天", "今天晚餐和昨天晚餐比较一下"))
+            assertEquals(text, expected, assistantQuery(text, today))
+        assertEquals(reportQuery(QueryKind.COMPARE, day - 1, MealType.BREAKFAST),
+            assistantQuery("前天和昨天早餐对比", today))
+        assertNull(assistantQuery("昨天早餐和今天晚餐对比", today))
+        val logs = listOf(log(day, 300.0, MealType.DINNER), log(day, 100.0, MealType.DINNER),
+            log(day - 1, 500.0, MealType.DINNER), log(day, 900.0))
+        assertEquals(listOf(500.0, 400.0), reportCard(expected, state, logs, day).report!!.logged)
+        assertNull(reportCard(expected, state, logs.take(1), day).report!!.days.first().calories)
+    }
+
     @Test fun weeklyAverageExcludesMissingAndFutureDays() {
         val query = reportQuery(QueryKind.WEEK, day)
         val card = reportCard(query, state, listOf(log(day, 200.0), log(day, 100.0), log(day - 2, 500.0)), day)

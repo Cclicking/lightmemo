@@ -20,6 +20,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
  * Owns recognition task start / retry / task-store sync.
  * UI step transitions stay expressed against [AddFoodUiState].
  */
+internal fun RecognitionRequest.pendingAssistantReview(): AddStep.Review? {
+    val key = assistantReviewId ?: return null
+    if (type != RecognitionRequestType.TEXT) return null
+    val pending = MealRecognition(false, text.orEmpty(), emptyList(), 0.0, emptyList())
+    return AddStep.Review(null, pending, assistantReviewId = key)
+}
+
 internal class RecognitionCoordinator(
     private val app: FoodApp,
     private val store: RecognitionTaskStore,
@@ -49,7 +56,7 @@ internal class RecognitionCoordinator(
             aiEstimatingComponentIds = emptySet(),
             pendingImageReuse = null,
         )
-        notify(startMessage)
+        if (request.assistantReviewId == null) notify(startMessage)
         try {
             RecognitionService.start(app, request)
         } catch (error: Exception) {
@@ -90,7 +97,7 @@ internal class RecognitionCoordinator(
             RecognitionRequestType.REPLACE_DISH -> {
                 val base = request.baseResult ?: return
                 uiState.value = state.copy(
-                    step = AddStep.Review(request.imageUri, base),
+                    step = AddStep.Review(request.imageUri, base, assistantReviewId = request.assistantReviewId),
                     recognizing = true,
                     recognitionStage = com.click.lightmemo.domain.RecognitionStage.PREPARING,
                     replacingDishId = request.replaceDishId,
@@ -101,7 +108,7 @@ internal class RecognitionCoordinator(
             RecognitionRequestType.IMAGE,
             -> {
                 uiState.value = state.copy(
-                    step = AddStep.PickSource,
+                    step = request.pendingAssistantReview() ?: AddStep.PickSource,
                     quickInput = request.text ?: request.foodName ?: state.quickInput,
                     recognizing = true,
                     recognitionStage = com.click.lightmemo.domain.RecognitionStage.PREPARING,
@@ -158,9 +165,10 @@ internal class RecognitionCoordinator(
                         imageUri = request.imageUri,
                         result = request.baseResult ?: return,
                         originalResult = request.baseOriginalResult ?: request.baseResult,
+                        assistantReviewId = request.assistantReviewId,
                     )
 
-                    else -> AddStep.PickSource
+                    else -> request.pendingAssistantReview() ?: AddStep.PickSource
                 }
                 uiState.value = baseState.copy(
                     step = step,
@@ -216,7 +224,7 @@ internal class RecognitionCoordinator(
                     RecognitionRequestType.IMAGE,
                     -> record.result?.let { result ->
                         uiState.value = baseState.copy(
-                            step = reviewWithMemory(record.imageUri, result),
+                            step = reviewWithMemory(record.imageUri, result).copy(assistantReviewId = request.assistantReviewId),
                             quickInput = request.text ?: request.foodName ?: baseState.quickInput,
                             recognizing = false,
                             recognitionStage = null,
@@ -231,7 +239,7 @@ internal class RecognitionCoordinator(
                                 request.imageUri,
                                 mergeReplacement(request, replacement),
                                 previousReview?.originalResult,
-                            ),
+                            ).copy(assistantReviewId = request.assistantReviewId),
                             recognizing = false,
                             recognitionStage = null,
                             replacingDishId = null,
@@ -257,6 +265,7 @@ internal class RecognitionCoordinator(
                 val shouldNotify = activeTaskId == request.id
                 activeTaskId = null
                 uiState.value = baseState.copy(
+                    step = request.pendingAssistantReview() ?: baseState.step,
                     recognizing = false,
                     recognitionStage = null,
                     replacingDishId = null,

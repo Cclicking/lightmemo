@@ -243,6 +243,7 @@ internal fun ManualEditContent(
     )
 
     ComponentDatabaseOverlay(
+        palette = palette,
         searchState = draftDatabaseSearch,
         adding = editingAddComponent,
         showAdd = showAddComponent,

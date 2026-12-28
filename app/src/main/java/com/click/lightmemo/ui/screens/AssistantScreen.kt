@@ -9,7 +9,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -25,6 +24,9 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import com.click.lightmemo.data.AppSettings
+import com.click.lightmemo.domain.FoodLog
+import java.time.LocalDate
+import kotlinx.coroutines.CancellationException
 import com.click.lightmemo.ui.components.AiConfigurationBanner
 import com.click.lightmemo.ui.secondary.CalorieTargetActivity
 import com.click.lightmemo.viewmodel.*
@@ -32,6 +34,11 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+private data class PendingLogChange(val text: String, val before: List<FoodLog>, val after: List<FoodLog>, val undo: Boolean) {
+    val description get() = (if (undo && after.isNotEmpty()) "恢复" else "删除") +
+        after.ifEmpty { before }.joinToString("、") { "${LocalDate.ofEpochDay(it.dateEpochDay)} ${it.mealType.label} ${it.name} ${it.grams} 克" }
+}
 
 @Composable
 internal fun AssistantScreen(
@@ -57,7 +64,8 @@ internal fun AssistantScreen(
     val operation by stats.recommendationOperation.collectAsState()
     val recommendation by stats.recommendationSession.collectAsState()
     val preferences by stats.recommendationFeedback.collectAsState()
-    var confirmation by remember(thread.id) { mutableStateOf<Int?>(null) }
+    var choice by remember(thread.id) { mutableStateOf<LogChoice?>(null) }
+    var pending by remember(thread.id) { mutableStateOf<PendingLogChange?>(null) }
     val locked = thread.loading || busy || sending || operation.busy
     val configured = settings.isRecognitionConfigured
     val foodState by food.uiState.collectAsState()
@@ -66,14 +74,14 @@ internal fun AssistantScreen(
     }
     val planning = thread.planning
     val count = thread.turns.size
-    val welcome = count == 0 && !sending
+    val welcome = count == 0 && !sending && thread.warning == null && (!planning || message == null)
     val scope = rememberCoroutineScope()
     val dragged by list.interactionSource.collectIsDraggedAsState()
     // History opens at the first message. Only a new send or reaching the end enables follow.
     var follow by remember(list) { mutableStateOf(welcome || (sending && !list.canScrollForward)) }
     val initialCount = remember(thread.id) { count }
     var enteredCount by remember(thread.id) { mutableIntStateOf(count) }
-    val messageCount = count + if (sending) 1 else 0
+    val messageCount = count + if (sending || thread.querying) 1 else 0
     val tail = messageCount + 1
     val ime = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
     val bottom = maxOf(padding.calculateBottomPadding(), ime)
@@ -92,14 +100,85 @@ internal fun AssistantScreen(
         focus.requestFocus()
         keyboard?.show()
     }
+    fun reviewMeal() {
+        dismissInput()
+        val open = { if (thread.openReview(food)) onFood() }
+        if (thread.draft == null) permission { open() } else open()
+    }
+    fun recordDish(index: Int) {
+        dismissInput()
+        if (thread.openDish(index, food)) {
+            thread.input = ""
+            onFood()
+        }
+    }
+
+    fun manage(text: String, command: LogCommand) {
+        dismissInput()
+        thread.loading = true
+        scope.launch {
+            try {
+                val undo = command.action == LogAction.UNDO
+                if (undo) {
+                    val change = food.assistantUndo
+                    if (change == null) thread.localReply(text, "暂无可撤销的助手操作。")
+                    else pending = PendingLogChange(text, change.first, change.second, true)
+                    return@launch
+                }
+                if (command.action == LogAction.CLARIFY) {
+                    thread.localReply(text, "请指定日期、餐次或食物，比如“昨天午餐米饭改成150克”。")
+                    return@launch
+                }
+                val logs = thread.findLogs(command)
+                val copy = command.action == LogAction.COPY
+                when {
+                    logs.isEmpty() -> thread.localReply(text, "没有找到这条饮食记录，请核对日期、餐次和食物名称。")
+                    logs.size > 1 && !copy && (command.name.isNotEmpty() || command.grams != null) -> {
+                        val matches = LogChoice(command, logs)
+                        choice = matches
+                        thread.localReply(text, matches.prompt)
+                    }
+                    command.action == LogAction.DELETE -> pending = PendingLogChange(text, logs, emptyList(), false)
+                    else -> {
+                        val meal = command.target ?: logs.first().mealType
+                        val key = (if (copy) "copy:" else "edit:") + thread.id + ":" + java.util.UUID.randomUUID()
+                        if (food.openAssistantReview(key, text, meal, logsReview(logs, meal, command.grams),
+                                if (copy) emptyList() else logs)) {
+                            thread.localReply(text, if (copy) "请确认今天要记录的食物。" else "请核对修改，保存后将更新原记录。")
+                            onFood()
+                        } else thread.warning = "请先完成当前食物录入。"
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                thread.warning = "无法读取饮食记录，请重试。"
+            } finally {
+                thread.loading = false
+            }
+        }
+    }
+
     fun send(text: String, option: Boolean = false, skip: String? = null) {
         if (text.isBlank() || locked) return
         follow = true
         val command = text.trim()
         if (!option) {
-            val draft = thread.draft
             val dish = thread.turns.lastOrNull()?.card?.preset
+            val selection = choice?.takeIf { it.prompt == thread.turns.lastOrNull()?.reply }
+            choice = null
+            if (selection != null && command in listOf("算了", "取消", "不用了")) {
+                thread.localReply(command, "已取消，饮食记录未变更。")
+                return
+            }
+            val action = selection?.resolve(command) ?: logCommand(command, LocalDate.now(), thread.turns.lastOrNull()?.card?.query)
             when {
+                dish != null && Regex("^(就这个|就它|记录这个|帮我记上|记上|确认记录|记录)([，,]?(帮我)?(记上|记录|记一下))?[。！!]?$").matches(command) -> {
+                    recordDish(thread.turns.lastIndex)
+                    return
+                }
+                action != null && (action.selectedId != null || !thread.ready || action.action != LogAction.EDIT ||
+                    Regex("记录|刚才|昨天|前天|今天").containsMatchIn(command)) -> { manage(command, action); return }
                 thread.draftCommand(command, presets) -> { dismissInput(); return }
                 !planning && thread.ready && command == "补充食物" -> {
                     thread.input = ""
@@ -107,19 +186,10 @@ internal fun AssistantScreen(
                     focusInput()
                     return
                 }
-                !planning && thread.ready && command == "详细录入" -> {
+                !planning && thread.ready && thread.replacement == null &&
+                    command in listOf("详细录入", "确认记录", "生成记录") -> {
                     thread.input = ""
-                    permission { thread.record(food); onFood() }
-                    return
-                }
-                !planning && thread.ready && command == "生成记录" && draft == null -> {
-                    thread.input = ""
-                    thread.generateDraft(settings)
-                    return
-                }
-                !planning && thread.ready && command == "确认记录" && draft != null && thread.replacement == null -> {
-                    thread.input = ""
-                    thread.confirmDraft(draft)
+                    reviewMeal()
                     return
                 }
                 planning && command == "选择训练日" -> {
@@ -145,23 +215,30 @@ internal fun AssistantScreen(
         if (thread.pendingDates != null && !plan.busy.value) focusInput() else dismissInput()
     }
 
-    val sessionId = thread.id
-    RecommendationRecordDialog(
-        dish = confirmation?.let { thread.turns.getOrNull(it)?.card?.dish() },
-        operation = operation,
-        requestedMeal = confirmation?.let { thread.turns.getOrNull(it)?.card?.query?.meal },
-        onDismiss = { if (!operation.busy) confirmation = null },
-        onSave = { dish, grams, meal ->
-            confirmation?.let { index ->
-                stats.acceptRecommendation(dish, grams, meal) {
-                    thread.markRecorded(sessionId, index)
-                    confirmation = null
+    val change = pending
+    AssistantConfirm(change != null, if (change?.undo == true) "撤销上次操作？" else "删除饮食记录？",
+        change?.description.orEmpty(), if (change?.undo == true) "撤销" else "删除", { pending = null }) {
+        if (change != null && !thread.loading) {
+            pending = null
+            thread.loading = true
+            scope.launch {
+                try {
+                    val undoKey = food.undoReviewKey
+                    food.applyAssistantChange(change.before, change.after, change.undo)
+                    if (change.undo) thread.undoDish(undoKey)
+                    thread.localReply(change.text, if (change.undo) "已撤销上次操作。" else "已删除，可说“撤销上次操作”。")
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    thread.warning = "操作失败，请重新查询后再试。"
+                } finally {
+                    thread.loading = false
                 }
             }
-        },
-    )
-    LaunchedEffect(operation.message, confirmation) {
-        if (confirmation == null) operation.message?.let {
+        }
+    }
+    LaunchedEffect(operation.message) {
+        operation.message?.let {
             android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show()
             stats.clearRecommendationMessage()
         }
@@ -190,9 +267,9 @@ internal fun AssistantScreen(
         val scrolling = if (headerScroll != null) Modifier.nestedScroll(headerScroll) else Modifier
         Box(Modifier.fillMaxSize().then(scene).then(scrolling)) {
             LazyColumn(
-                Modifier.fillMaxSize().padding(top = top + noticeHeight).clipToBounds(),
+                Modifier.fillMaxSize(),
                 state = list, contentPadding = PaddingValues(
-                    start = 16.dp, end = 16.dp, top = 10.dp, bottom = footer + 10.dp,
+                    start = 16.dp, end = 16.dp, top = top + noticeHeight + 10.dp, bottom = footer + 10.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -217,7 +294,7 @@ internal fun AssistantScreen(
                             },
                             browse = { dismissInput(); CalorieTargetActivity.browse(context) },
                             onLike = { name?.let(stats::likeRecommendation) },
-                            onRecord = { stats.clearRecommendationMessage(); confirmation = index },
+                            onRecord = { recordDish(index) },
                             onDetail = {
                                 dismissInput()
                                 if (name != null) {
@@ -231,8 +308,8 @@ internal fun AssistantScreen(
                     } else AssistantMessage(
                         turn, previousPrompt = thread.turns.getOrNull(index - 1)?.prompt,
                         answered = index < count - 1,
-                        preview = if (planning) plan.preview else thread.preview,
-                        animate = animate, covered = covered,
+                        preview = if (planning && !thread.querying) plan.preview else thread.preview,
+                        animate = animate && turn?.user != true, covered = covered,
                         optionsEnabled = active && index == count - 1 && !locked &&
                             configured && thread.input.isBlank(),
                         onOption = { send("${turn?.prompt}：$it", option = true) },
@@ -250,7 +327,7 @@ internal fun AssistantScreen(
                             )
                         } else if (planning && current != null) {
                             current.error?.let {
-                                PlanNote(it, error = true)
+                                ChatBubble(it, fromUser = false, spacedMessageText = true)
                                 PlanTextButton("重试回复", { follow = true; plan.retry() })
                             }
                             if (!locked) ReplyEntrance(count > initialCount) {
@@ -267,7 +344,7 @@ internal fun AssistantScreen(
                             }
                         } else if (!planning && !sending) {
                             thread.mealError?.let {
-                                PlanNote(it, error = true)
+                                ChatBubble(it, fromUser = false, spacedMessageText = true)
                                 PlanTextButton("重试回复", { follow = true; thread.retryMeal(settings) }, enabled = configured && !locked)
                             }
                             if (thread.summary.isNotBlank() && thread.ready) ReplyEntrance(count > initialCount) {
@@ -276,16 +353,17 @@ internal fun AssistantScreen(
                                 val actionable = !locked && thread.input.isBlank()
                                 if (draft != null && swap != null) {
                                     ReplacementCard(draft.items[swap.first], swap.second, actionable, thread::applyReplacement)
-                                } else if (draft != null) DraftCard(draft, actionable) { thread.confirmDraft(draft) }
+                                } else if (draft != null) DraftCard(draft, actionable, ::reviewMeal)
                                 else AssistantMealCard(
                                     thread.summary,
                                     enabled = configured && !locked,
                                     canRecord = thread.input.isBlank(),
-                                    onRecord = { thread.generateDraft(settings) },
+                                    onRecord = ::reviewMeal,
                                 )
                             }
                         }
-                        if (planning) message?.let { PlanNote(it, error = true) }
+                        thread.warning?.let { ChatBubble(it, fromUser = false, spacedMessageText = true) }
+                        if (planning) message?.let { ChatBubble(it, fromUser = false, spacedMessageText = true) }
                     }
                 }
                 item(key = "tail") { Spacer(Modifier.height(1.dp)) }
@@ -295,7 +373,7 @@ internal fun AssistantScreen(
                 visible = welcome, enter = fadeIn(tween(180)),
                 exit = fadeOut(tween(180)) + slideOutVertically(tween(180)) { -it / 14 },
             ) {
-                AssistantWelcome(configured && !locked) {
+                AssistantWelcome(enabled = !locked, examples = thread.welcomeExamples(configured)) {
                     thread.input = it
                     exampleRevision++
                     focusInput()
@@ -314,8 +392,7 @@ internal fun AssistantScreen(
             noticeHeight = with(density) { it.height.toDp() }
         }) {
             if (!configured) AiConfigurationBanner(Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-            if (thread.loading) PlanNote("正在读取…")
-            thread.warning?.let { PlanNote(it, error = true) }
+            if (thread.loading && !thread.querying) PlanNote("正在读取…")
         }
         Box(Modifier.align(Alignment.BottomCenter).padding(bottom = bottom).onSizeChanged {
             composerHeight = with(density) { it.height.toDp() }

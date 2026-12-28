@@ -66,6 +66,23 @@ class FoodLogRepositoryTest {
         }
     }
 
+    @Test fun assistantChangesAreReversibleAndRejectStaleSnapshots() = withRepository { repo ->
+        val initial = repo.applyChange(emptyList(), listOf(log(), log("牛奶")))
+        val changed = repo.applyChange(initial, initial.map { it.copy(mealType = MealType.DINNER) })
+        assertEquals(initial.map { it.id }, changed.map { it.id })
+        assertEquals(changed, repo.readAll())
+        try {
+            repo.applyChange(initial, emptyList())
+            fail("stale deletion")
+        } catch (_: IllegalArgumentException) {}
+        assertEquals(changed, repo.readAll())
+        repo.applyChange(changed, initial)
+        repo.applyChange(initial, emptyList())
+        assertEquals(0, repo.readAll().size)
+        repo.applyChange(emptyList(), initial)
+        assertEquals(initial, repo.readAll())
+    }
+
     @Test
     fun concurrentInsertsKeepEveryRecordAndUniqueIds() = withRepository { repo ->
         coroutineScope {

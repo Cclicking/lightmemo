@@ -90,6 +90,45 @@ class AddFoodViewModel(app: Application) : AndroidViewModel(app) {
 
     private var chatJob: Job? = null
 
+    private var editingReview: Pair<String, List<FoodLog>>? = null
+    internal var undoReviewKey: String? = null
+        private set
+    internal var assistantUndo: Pair<List<FoodLog>, List<FoodLog>>? = null
+        private set
+
+    internal suspend fun applyAssistantChange(before: List<FoodLog>, after: List<FoodLog>, undo: Boolean) {
+        val saved = repo.applyChange(before, after)
+        undoReviewKey = null
+        assistantUndo = if (undo) null else saved to before
+    }
+
+    // The assistant only prepares a review. Saving stays in saveRecognized.
+    internal fun openAssistantReview(key: String, text: String, meal: MealType, result: MealRecognition?,
+        originals: List<FoodLog> = emptyList()): Boolean {
+        val state = _uiState.value
+        val opened = state.step as? AddStep.Review
+        if (opened?.assistantReviewId == key) return true
+        if (state.recognizing || state.saving || state.step != AddStep.PickSource) return false
+        editingReview = if (originals.isEmpty()) null else key to originals
+        val old = originals.firstOrNull()
+        val now = java.time.LocalDateTime.now()
+        val request = RecognitionRequest(type = RecognitionRequestType.TEXT, text = text, foodName = text,
+            mealType = meal, targetDateEpochDay = now.toLocalDate().toEpochDay(),
+            mealMinuteOfDay = now.hour * 60 + now.minute, assistantReviewId = key)
+        _uiState.value = state.copy(
+            step = if (result == null) requireNotNull(request.pendingAssistantReview())
+                else AddStep.Review(null, result, assistantReviewId = key),
+            recognizing = result == null,
+            recognitionStage = if (result == null) RecognitionStage.PREPARING else null,
+            mealType = meal, targetDateEpochDay = old?.dateEpochDay ?: request.targetDateEpochDay,
+            mealMinuteOfDay = old?.mealMinuteOfDay ?: request.mealMinuteOfDay,
+            note = old?.note.orEmpty(), selectedTags = old?.mealTags.orEmpty().toSet(), quickInput = text, secondaryHasContent = true,
+            error = null, canRetryRecognition = false, showLeaveConfirm = false,
+        )
+        if (result == null) recognition.start(request, "正在识别本餐食物…")
+        return true
+    }
+
     fun restoreAssistantMeal(messages: List<FoodChatMessage>, summary: String, ready: Boolean) {
         val state = _uiState.value
         if (state.step != AddStep.Chat && (state.step != AddStep.PickSource || messages.isEmpty())) return
@@ -989,6 +1028,7 @@ class AddFoodViewModel(app: Application) : AndroidViewModel(app) {
                 note = state.note,
                 selectedTags = state.selectedTags.toList(),
                 plateSize = state.plateSize,
+                assistantReviewId = review.assistantReviewId,
                 baseResult = review.result,
                 baseOriginalResult = review.originalResult,
                 replaceDishId = dishId,
@@ -1029,7 +1069,21 @@ class AddFoodViewModel(app: Application) : AndroidViewModel(app) {
                         mealTags = tags,
                     )
             }
-            repo.insertAll(logs)
+            val key = (_uiState.value.step as? AddStep.Review)?.assistantReviewId
+            if (key == null) repo.insertAll(logs) else {
+                val originals = editingReview?.takeIf { it.first == key }?.second.orEmpty()
+                require(!key.startsWith("edit:") || originals.isNotEmpty()) { "请重新打开要修改的记录" }
+                require(originals.isEmpty() || originals.size == logs.size) { "修改已有记录时请保持菜品数量不变" }
+                val updated = logs.mapIndexed { index, log ->
+                    val old = originals.getOrNull(index)
+                    if (old == null) log else log.copy(id = old.id, createdAtMillis = old.createdAtMillis,
+                        imageUri = old.imageUri, mealMinuteOfDay = if (minuteOfDay == originals.first().mealMinuteOfDay)
+                            old.mealMinuteOfDay else minuteOfDay)
+                }
+                applyAssistantChange(originals, updated, false)
+                undoReviewKey = key
+                editingReview = null
+            }
             originalResult?.let {
                 foodApp.diagnosticsRepository.recordSafely(com.click.lightmemo.domain.DiagnosticEvents.reviewed(
                     java.time.LocalDate.now().toEpochDay(), it, result))

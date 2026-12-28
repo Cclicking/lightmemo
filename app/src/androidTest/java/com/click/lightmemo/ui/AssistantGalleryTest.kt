@@ -58,9 +58,12 @@ class AssistantGalleryTest {
                     nutrition = Nutrition(total - lunch, 42.0, 150.0, 41.0), dateEpochDay = day - 6 + i))
         }
         val q = AssistantQuery(QueryKind.STATS, day, day)
+        val date = LocalDate.ofEpochDay(day + 1)
+        val dinner = requireNotNull(assistantQuery("昨天晚餐怎么样", date))
+        val whole = requireNotNull(assistantQuery("昨天全天热量", date, dinner))
         val cards = linkedMapOf(
             "03-suggestion" to QueryCard(q.copy(kind = QueryKind.DISH, meal = MealType.LUNCH), dish.name, emptyList(), dish),
-            "04-stats" to QueryCard(q.copy(meal = MealType.LUNCH), "午餐摄入", emptyList(), mealAverage = logs[12].nutrition),
+            "04-stats" to statsCard(whole, state, logs),
             "05-gap" to reportCard(reportQuery(QueryKind.GAP, day), state, logs, day),
             "06-plan-progress" to reportCard(reportQuery(QueryKind.EXECUTION, day), state, logs, day),
             "08-compare" to reportCard(reportQuery(QueryKind.COMPARE, day), state, logs, day),

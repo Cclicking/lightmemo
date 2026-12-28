@@ -242,6 +242,7 @@ fun EditFoodScreen(
     )
 
     ComponentDatabaseOverlay(
+        palette = palette,
         searchState = databaseSearch,
         adding = editingAddComponent,
         showAdd = showAddComponent,

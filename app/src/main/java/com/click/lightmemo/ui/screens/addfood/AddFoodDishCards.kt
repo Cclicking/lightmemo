@@ -8,6 +8,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import com.click.lightmemo.ui.basic.ContentPressIndication
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -78,6 +79,7 @@ internal fun DishResultCard(
     onReplaceDish: (RecognizedDish) -> Unit,
     enabled: Boolean,
     showNameHint: Boolean,
+    history: @Composable () -> Unit,
 ) {
     var showDelete by remember(dish.id) { mutableStateOf(false) }
     var expanded by remember(dish.id) { mutableStateOf(true) }
@@ -155,14 +157,14 @@ internal fun DishResultCard(
                         modifier = Modifier
                             .size(28.dp)
                             .clip(CircleShape)
-                            .clickable(enabled = enabled) { onRemoveDish(dish.id) }
+                            .clickable(interactionSource = null, indication = ContentPressIndication, enabled = enabled) { onRemoveDish(dish.id) }
                             .padding(4.dp),
                     )
                     Box(
                         modifier = Modifier
-                            .size(28.dp)
+                            .size(36.dp)
                             .clip(CircleShape)
-                            .clickable { expanded = !expanded },
+                            .clickable(interactionSource = null, indication = ContentPressIndication) { expanded = !expanded },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -170,7 +172,7 @@ internal fun DishResultCard(
                             contentDescription = if (expanded) "收起" else "展开",
                             tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             modifier = Modifier
-                                .size(width = 10.dp, height = 16.dp)
+                                .size(20.dp)
                                 .rotate(expandIconRotation),
                         )
                     }
@@ -206,6 +208,7 @@ internal fun DishResultCard(
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(0.dp),
                 ) {
+                    if (!replacing) history()
                     dish.components.forEach { component ->
                         ComponentResultRow(
                             component = component,
@@ -293,6 +296,7 @@ fun ComponentResultRow(
             Text(
                 text = ref?.let {
                     val source = when {
+                        it.sourceId == "personal-memory" -> "来自个人历史记录"
                         it.dataType.contains("AI估算") -> "来自 AI 估算 · 仅供参考"
                         it.isTfda -> "来自 TFDA #${it.sourceId}"
                         it.dataType.contains("中国") -> "来自 中国食物成分表 #${it.sourceId}"
@@ -337,7 +341,7 @@ fun ComponentResultRow(
             modifier = Modifier
                 .size(24.dp)
                 .clip(CircleShape)
-                .clickable(enabled = enabled) { onRemove(component.id) }
+                .clickable(interactionSource = null, indication = ContentPressIndication, enabled = enabled) { onRemove(component.id) }
                 .padding(2.dp),
         )
     }
