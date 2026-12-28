@@ -29,6 +29,7 @@ import com.click.lightmemo.widget.FoodWidgets
 import kotlinx.coroutines.launch
 
 class FoodApp : Application() {
+    internal val cachePreferences by lazy { getSharedPreferences("temporary_cache", MODE_PRIVATE) }
     internal val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     internal val targetPlanSessions = mutableMapOf<String, ViewModelStore>()
     internal val teachingTips by lazy { TeachingTips(this, appScope) }
@@ -72,6 +73,12 @@ class FoodApp : Application() {
     @OptIn(FlowPreview::class)
     override fun onCreate() {
         super.onCreate()
+        appScope.launch {
+            if (cachePreferences.getBoolean("automatic", true)) {
+                runCatching { com.click.lightmemo.data.TemporaryCache.clear(cacheDir, expiredOnly = true) }
+                    .onFailure { android.util.Log.w("TemporaryCache", "Cleanup failed", it) }
+            }
+        }
         foodLogRepository = FoodLogRepository(this)
         settingsRepository = SettingsRepository(this)
         appScope.launch {

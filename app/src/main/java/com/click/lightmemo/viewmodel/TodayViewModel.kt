@@ -14,6 +14,7 @@ import java.time.LocalTime
 import java.time.YearMonth
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -332,6 +333,21 @@ class StatsViewModel(app: Application) : AndroidViewModel(app) {
         settingsRepo.foodPresets,
         repo.allLogs(),
     ) { logs, w, settings, foodPresets, allLogs ->
+        summarize(logs, w, settings, foodPresets, allLogs)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StatsUiState())
+
+    internal suspend fun assistantSnapshot(start: LocalDate, end: LocalDate, today: LocalDate): Pair<StatsUiState, List<FoodLog>> {
+        val window = StatsWindow(start.toEpochDay(), end.toEpochDay(), start, end, today)
+        val logs = repo.allLogs().first()
+        check(readError.value == null)
+        val state = summarize(logs, window, settingsRepo.settings.first(), settingsRepo.foodPresets.first(), logs)
+        return state to logs.filter { it.dateEpochDay in window.from..minOf(window.to, today.toEpochDay()) }
+    }
+
+    private fun summarize(
+        logs: List<FoodLog>, w: StatsWindow, settings: com.click.lightmemo.data.AppSettings,
+        foodPresets: List<PresetFood>, allLogs: List<FoodLog>,
+    ): StatsUiState {
         val start = w.periodStart
         val end = w.periodEnd
         val today = w.today
@@ -418,7 +434,7 @@ class StatsViewModel(app: Application) : AndroidViewModel(app) {
             historicalTargets.map { it.fatG }.average().toFloat(),
             historicalTargets.map { it.carbsG }.average().toFloat(),
         )
-        StatsUiState(
+        return StatsUiState(
             averageTargets = averageTargets,
             targetSettings = settings,
             rangeDays = days,
@@ -454,7 +470,7 @@ class StatsViewModel(app: Application) : AndroidViewModel(app) {
             carbsTarget = todayTargets.carbsG,
             fatTarget = todayTargets.fatG,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StatsUiState())
+    }
 
     fun setPeriod(start: LocalDate, end: LocalDate) {
         require(!end.isBefore(start))
@@ -469,7 +485,12 @@ class StatsViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    fun recommendationContext(state: StatsUiState): RecommendationContext {
+    internal suspend fun assistantRecommendationContext(state: StatsUiState) =
+        recommendationContext(state, recommendationRepo.feedback.first())
+
+    fun recommendationContext(
+        state: StatsUiState, feedback: List<RecommendationFeedbackEntity> = recommendationFeedback.value,
+    ): RecommendationContext {
         val time = LocalTime.now()
         val meal = mealTypeForMinuteOfDay(time.hour * 60 + time.minute)
         return RecommendationContext(
@@ -481,7 +502,7 @@ class StatsViewModel(app: Application) : AndroidViewModel(app) {
                 .mapValues { (_, rows) -> rows.sumOf { it.value } },
             recentFoodNames = state.recentFoodNames.mapTo(mutableSetOf(), ::normalizeFoodName),
             mealFrequency = state.foodMealFrequency[meal].orEmpty(),
-            preferences = recommendationFeedback.value.associate { row -> row.foodName to FoodPreference(
+            preferences = feedback.associate { row -> row.foodName to FoodPreference(
                 row.likedCount, row.acceptedCount, row.dislikedCount, row.skippedCount, row.lastRejectedAtMillis,
             ) },
         )
@@ -531,7 +552,7 @@ class StatsViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun acceptRecommendation(dish: DishRecommendation, grams: Double, meal: MealType) {
+    fun acceptRecommendation(dish: DishRecommendation, grams: Double, meal: MealType, onSaved: () -> Unit = {}) {
         if (recommendationOperation.value.busy || recommendationSession.value.savedDishName == dish.preset.name) return
         recommendationOperation.value = RecommendationOperation(busy = true)
         viewModelScope.launch {
@@ -539,6 +560,7 @@ class StatsViewModel(app: Application) : AndroidViewModel(app) {
                 val time = LocalTime.now()
                 val log = dish.toFoodLog(grams, meal, LocalDate.now().toEpochDay(), time.hour * 60 + time.minute, System.currentTimeMillis())
                 val saved = recommendationRepo.saveAccepted(log, repo)
+                onSaved()
                 foodApp.diagnosticsRepository.recordSafely(com.click.lightmemo.data.LocalDiagnosticsEntity(
                     LocalDate.now().toEpochDay(), recommendationAcceptCount = 1))
                 _recommendationSession.update { it.copy(savedDishName = dish.preset.name) }

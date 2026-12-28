@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -38,6 +39,8 @@ internal fun AssistantScreen(
     settings: AppSettings, padding: PaddingValues,
     list: LazyListState, covered: Boolean, onDishes: () -> Unit, onDetail: (PlanPage) -> Unit, onFood: () -> Unit,
     inputBackdrop: com.kyant.backdrop.Backdrop,
+    stats: StatsViewModel,
+    onStats: (Long, Boolean) -> Unit,
     scene: Modifier = Modifier,
     headerScroll: NestedScrollConnection? = null,
 ) {
@@ -48,10 +51,19 @@ internal fun AssistantScreen(
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = remember { FocusRequester() }
+    var exampleRevision by remember { mutableIntStateOf(0) }
     val permission = rememberNotificationPermissionAction()
     val sending = thread.sendingMeal || current?.sending == true
-    val locked = thread.loading || busy || sending
+    val operation by stats.recommendationOperation.collectAsState()
+    val recommendation by stats.recommendationSession.collectAsState()
+    val preferences by stats.recommendationFeedback.collectAsState()
+    var confirmation by remember(thread.id) { mutableStateOf<Int?>(null) }
+    val locked = thread.loading || busy || sending || operation.busy
     val configured = settings.isRecognitionConfigured
+    val foodState by food.uiState.collectAsState()
+    val presets = remember(foodState.presets) {
+        (foodState.presets + com.click.lightmemo.data.DefaultPresetFoods).distinctBy { it.name }
+    }
     val planning = thread.planning
     val count = thread.turns.size
     val welcome = count == 0 && !sending
@@ -80,11 +92,79 @@ internal fun AssistantScreen(
         focus.requestFocus()
         keyboard?.show()
     }
-    fun send(text: String, option: Boolean = false) {
-        if (text.isBlank() || locked || !configured) return
+    fun send(text: String, option: Boolean = false, skip: String? = null) {
+        if (text.isBlank() || locked) return
         follow = true
-        thread.send(text, settings, plan, option)
+        val command = text.trim()
+        if (!option) {
+            val draft = thread.draft
+            val dish = thread.turns.lastOrNull()?.card?.preset
+            when {
+                thread.draftCommand(command, presets) -> { dismissInput(); return }
+                !planning && thread.ready && command == "补充食物" -> {
+                    thread.input = ""
+                    thread.supplement()
+                    focusInput()
+                    return
+                }
+                !planning && thread.ready && command == "详细录入" -> {
+                    thread.input = ""
+                    permission { thread.record(food); onFood() }
+                    return
+                }
+                !planning && thread.ready && command == "生成记录" && draft == null -> {
+                    thread.input = ""
+                    thread.generateDraft(settings)
+                    return
+                }
+                !planning && thread.ready && command == "确认记录" && draft != null && thread.replacement == null -> {
+                    thread.input = ""
+                    thread.confirmDraft(draft)
+                    return
+                }
+                planning && command == "选择训练日" -> {
+                    thread.input = ""
+                    dismissInput()
+                    onDetail(PlanPage.TrainingDates)
+                    return
+                }
+                command == "我的计划" -> {
+                    thread.input = ""
+                    dismissInput()
+                    CalorieTargetActivity.browse(context)
+                    return
+                }
+                dish != null && command == "换一个" -> {
+                    thread.send(command, settings, plan, false, stats, dish.name)
+                    dismissInput()
+                    return
+                }
+            }
+        }
+        thread.send(text, settings, plan, option, stats, skip)
         if (thread.pendingDates != null && !plan.busy.value) focusInput() else dismissInput()
+    }
+
+    val sessionId = thread.id
+    RecommendationRecordDialog(
+        dish = confirmation?.let { thread.turns.getOrNull(it)?.card?.dish() },
+        operation = operation,
+        requestedMeal = confirmation?.let { thread.turns.getOrNull(it)?.card?.query?.meal },
+        onDismiss = { if (!operation.busy) confirmation = null },
+        onSave = { dish, grams, meal ->
+            confirmation?.let { index ->
+                stats.acceptRecommendation(dish, grams, meal) {
+                    thread.markRecorded(sessionId, index)
+                    confirmation = null
+                }
+            }
+        },
+    )
+    LaunchedEffect(operation.message, confirmation) {
+        if (confirmation == null) operation.message?.let {
+            android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show()
+            stats.clearRecommendationMessage()
+        }
     }
 
     LaunchedEffect(list, dragged, list.canScrollForward, list.canScrollBackward) {
@@ -110,9 +190,9 @@ internal fun AssistantScreen(
         val scrolling = if (headerScroll != null) Modifier.nestedScroll(headerScroll) else Modifier
         Box(Modifier.fillMaxSize().then(scene).then(scrolling)) {
             LazyColumn(
-                Modifier.fillMaxSize(),
+                Modifier.fillMaxSize().padding(top = top + noticeHeight).clipToBounds(),
                 state = list, contentPadding = PaddingValues(
-                    start = 16.dp, end = 16.dp, top = top + noticeHeight + 10.dp, bottom = footer + 10.dp,
+                    start = 16.dp, end = 16.dp, top = 10.dp, bottom = footer + 10.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -122,7 +202,33 @@ internal fun AssistantScreen(
                     val animate = remember { index >= enteredCount }
                     SideEffect { if (index >= enteredCount) enteredCount = index + 1 }
                     val active = !planning && thread.mealError == null && turn?.food != null
-                    AssistantMessage(
+                    val card = turn?.card
+                    if (card != null) {
+                        val name = card.preset?.name
+                        val saved = card.recorded || (name != null && name == recommendation.savedDishName)
+                        val liked = name != null && preferences.any {
+                            it.foodName == com.click.lightmemo.domain.normalizeFoodName(name) && it.likedCount > 0
+                        }
+                        AssistantQueryCard(card, !locked, liked, saved,
+                            onSwap = {
+                                follow = true
+                                dismissInput()
+                                thread.swapRecommendation(card, saved, settings, stats)
+                            },
+                            browse = { dismissInput(); CalorieTargetActivity.browse(context) },
+                            onLike = { name?.let(stats::likeRecommendation) },
+                            onRecord = { stats.clearRecommendationMessage(); confirmation = index },
+                            onDetail = {
+                                dismissInput()
+                                if (name != null) {
+                                    if (recommendation.dishName != name) stats.saveRecommendationResult(name)
+                                    onDishes()
+                                } else {
+                                    onStats(card.query.start, card.query.end - card.query.start > 6)
+                                }
+                            },
+                        )
+                    } else AssistantMessage(
                         turn, previousPrompt = thread.turns.getOrNull(index - 1)?.prompt,
                         answered = index < count - 1,
                         preview = if (planning) plan.preview else thread.preview,
@@ -151,7 +257,7 @@ internal fun AssistantScreen(
                                 val draft = current.messages.lastOrNull()?.draft
                                 val training = { dismissInput(); onDetail(PlanPage.TrainingDates) }
                                 if (draft != null) {
-                                    AssistantPlanCard(draft, training, onPreview = {
+                                    AssistantPlanCard(draft, onPreview = {
                                         dismissInput()
                                         onDetail(PlanPage.Preview)
                                     })
@@ -165,12 +271,17 @@ internal fun AssistantScreen(
                                 PlanTextButton("重试回复", { follow = true; thread.retryMeal(settings) }, enabled = configured && !locked)
                             }
                             if (thread.summary.isNotBlank() && thread.ready) ReplyEntrance(count > initialCount) {
-                                AssistantMealCard(
+                                val draft = thread.draft
+                                val swap = thread.replacement
+                                val actionable = !locked && thread.input.isBlank()
+                                if (draft != null && swap != null) {
+                                    ReplacementCard(draft.items[swap.first], swap.second, actionable, thread::applyReplacement)
+                                } else if (draft != null) DraftCard(draft, actionable) { thread.confirmDraft(draft) }
+                                else AssistantMealCard(
                                     thread.summary,
                                     enabled = configured && !locked,
                                     canRecord = thread.input.isBlank(),
-                                    onSupplement = { thread.supplement(); focusInput() },
-                                    onRecord = { permission { thread.record(food); onFood() } },
+                                    onRecord = { thread.generateDraft(settings) },
                                 )
                             }
                         }
@@ -186,6 +297,7 @@ internal fun AssistantScreen(
             ) {
                 AssistantWelcome(configured && !locked) {
                     thread.input = it
+                    exampleRevision++
                     focusInput()
                 }
             }
@@ -202,14 +314,15 @@ internal fun AssistantScreen(
             noticeHeight = with(density) { it.height.toDp() }
         }) {
             if (!configured) AiConfigurationBanner(Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+            if (thread.loading) PlanNote("正在读取…")
             thread.warning?.let { PlanNote(it, error = true) }
         }
         Box(Modifier.align(Alignment.BottomCenter).padding(bottom = bottom).onSizeChanged {
             composerHeight = with(density) { it.height.toDp() }
         }) {
             AssistantComposer(
-                thread, configured && !locked, focus, inputBackdrop, imeVisible = ime > 0.dp,
-                onDishes = { dismissInput(); onDishes() },
+                thread, !locked, focus, inputBackdrop, imeVisible = ime > 0.dp, exampleRevision = exampleRevision,
+                configured = configured, onDishes = { send("吃什么") }, onStats = { send("统计") },
                 onBrowse = { dismissInput(); CalorieTargetActivity.browse(context) },
                 onPlan = {
                     follow = true

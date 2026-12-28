@@ -2,6 +2,11 @@ package com.click.lightmemo.ui.screens
 
 import com.click.lightmemo.ui.components.AppSymbols
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import com.click.lightmemo.domain.Nutrition
+import com.click.lightmemo.domain.presetNutrition
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -9,13 +14,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.click.lightmemo.data.TargetPlanDraft
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -45,57 +51,108 @@ internal fun mealRows(summary: String): List<Pair<String, String?>> {
     }
 }
 
+
+internal class CardAction(val label: String, val enabled: Boolean = true, val click: () -> Unit)
+
 @Composable
-private fun CardHeading(icon: ImageVector, title: String, caption: String? = null) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        val primary = MiuixTheme.colorScheme.primary
-        Box(Modifier.size(36.dp).background(primary.copy(alpha = 0.11f), CircleShape),
-            contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = primary, modifier = Modifier.size(21.dp))
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MiuixTheme.textStyles.headline2)
-            if (caption != null) PlanNote(caption)
+internal fun AssistantCard(
+    title: String,
+    caption: String,
+    primary: CardAction? = null,
+    secondary: CardAction? = null,
+    detail: CardAction? = null,
+    trailing: @Composable () -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = MiuixTheme.colorScheme
+    val textInset = 14.dp
+    PlanCard {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val open = if (detail == null) Modifier else Modifier.clickable(
+                    enabled = detail.enabled, onClickLabel = detail.label, onClick = detail.click,
+                )
+                Column(Modifier.weight(1f).heightIn(min = 44.dp).then(open).padding(start = textInset),
+                    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
+                    Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    CardNote(caption)
+                }
+                trailing()
+                if (detail != null) {
+                    Box(Modifier.size(44.dp).clickable(enabled = detail.enabled, onClick = detail.click),
+                        contentAlignment = Alignment.Center) {
+                        Icon(AppSymbols.ArrowRight, detail.label, Modifier.size(16.dp),
+                            tint = colors.onSurfaceVariantSummary)
+                    }
+                }
+            }
+            Column(Modifier.fillMaxWidth()
+                .background(colors.onSurface.copy(alpha = 0.045f), RoundedCornerShape(14.dp))
+                .padding(textInset, 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+            if (primary != null || secondary != null) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    listOfNotNull(secondary, primary).forEach { action ->
+                        Button(onClick = action.click, enabled = action.enabled, modifier = Modifier.weight(1f),
+                            colors = if (action === primary) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
+                            minHeight = 44.dp, insideMargin = PaddingValues(8.dp)) {
+                            Text(action.label, fontSize = 14.sp)
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun CardContent(content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        Modifier.fillMaxWidth()
-            .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.045f), RoundedCornerShape(14.dp))
-            .padding(14.dp, 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        content = content,
-    )
+internal fun SummaryRow(label: String, value: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(label, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        value()
+    }
+}
+
+@Composable
+internal fun AssistantCardDivider() {
+    Box(Modifier.fillMaxWidth().height(1.dp).background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.09f)))
+}
+
+@Composable
+internal fun Metrics(vararg items: Pair<String, Int>, unit: String = "") {
+    AssistantCardDivider()
+    Row(Modifier.fillMaxWidth()) {
+        items.forEachIndexed { index, (label, value) ->
+            val align = when (index) {
+                0 -> Alignment.Start
+                items.lastIndex -> Alignment.End
+                else -> Alignment.CenterHorizontally
+            }
+            Column(Modifier.weight(1f).wrapContentWidth(align), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(value.toString(), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    if (unit.isNotEmpty()) CardNote(" $unit")
+                }
+                CardNote(label)
+            }
+        }
+    }
 }
 
 @Composable
 internal fun AssistantMealCard(
     summary: String, enabled: Boolean, canRecord: Boolean,
-    onSupplement: () -> Unit, onRecord: () -> Unit,
+    onRecord: () -> Unit,
 ) {
     val rows = remember(summary) { mealRows(summary) }
-    val colors = MiuixTheme.colorScheme
-    val amountColor = if (colors.onSurface.luminance() > 0.5f) lerp(colors.primary, colors.onSurface, 0.32f)
-        else colors.primary
-    PlanCard {
-        CardHeading(AppSymbols.Notes, "本餐食物")
-        CardContent {
-            rows.forEach { (name, amount) ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(name, style = MiuixTheme.textStyles.body1, modifier = Modifier.weight(1f))
-                    if (amount != null) Text(amount, style = MiuixTheme.textStyles.subtitle,
-                        color = amountColor)
-                }
-            }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PlanButton("补充食物", onSupplement, enabled = enabled, modifier = Modifier.weight(1f))
-            PlanButton("生成记录", onRecord, primary = true, enabled = enabled && canRecord,
-                modifier = Modifier.weight(1f))
+    AssistantCard(
+        "本餐食物", "共 ${rows.size} 项",
+        primary = CardAction("生成记录", enabled && canRecord, onRecord),
+    ) {
+        rows.forEach { (name, amount) ->
+            SummaryRow(name) { if (amount != null) CardNote(amount) }
         }
     }
 }
@@ -111,32 +168,224 @@ internal fun AssistantTrainingButton(onClick: () -> Unit) {
 }
 
 @Composable
-internal fun AssistantPlanCard(draft: TargetPlanDraft, onTraining: () -> Unit, onPreview: () -> Unit) {
+internal fun AssistantPlanCard(draft: TargetPlanDraft, onPreview: () -> Unit) {
     val range = draft.range
     val days = draft.days
     if (days.isEmpty()) return
     val trained = days.count { it.isTrainingDay }
     val average = (days.sumOf { it.caloriesKcal.toDouble() } / days.size).roundToInt()
-    PlanCard {
-        CardHeading(AppSymbols.Months, "饮食计划", range.start.shortRange(range.end))
-        CardContent {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                @Composable
-                fun RowScope.metric(value: String, label: String) {
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(value, style = MiuixTheme.textStyles.title4)
-                        PlanNote(label)
-                    }
-                }
-                metric(days.size.toString(), "已安排天数")
-                metric(trained.toString(), "训练天数")
-                metric(average.toString(), "日均千卡")
+    AssistantCard(
+        "饮食计划", range.start.shortRange(range.end),
+        detail = CardAction("预览计划", click = onPreview),
+    ) {
+        SummaryRow("日均目标") { EnergyValue(average.toDouble(), "kcal") }
+        Metrics("计划天数" to days.size, "训练日" to trained, "休息日" to days.size - trained)
+    }
+}
+
+@Composable
+internal fun CardNote(value: String) {
+    Text(value, fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+}
+
+@Composable
+private fun NutritionRow(nutrition: Nutrition) {
+    Metrics("蛋白质" to nutrition.proteinG.roundToInt(), "碳水" to nutrition.carbsG.roundToInt(),
+        "脂肪" to nutrition.fatG.roundToInt(), unit = "g")
+}
+
+@Composable
+internal fun EnergyValue(kcal: Double, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(kcal.roundToInt().toString(), modifier = Modifier.alignByBaseline(),
+            fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, modifier = Modifier.alignByBaseline(), fontSize = 12.sp,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+    }
+}
+
+@Composable
+private fun BalanceContent(summary: IntakeSummary, target: Int) {
+    val colors = MiuixTheme.colorScheme
+    val used = summary.nutrition.caloriesKcal.roundToInt().coerceAtLeast(0)
+    val left = target - used
+    val extra = left < 0
+    val right = if (extra) Color(0xFFE49136) else Color(0xFF34B99B)
+    val fraction = if (extra) target.coerceAtLeast(0).toFloat() / used.coerceAtLeast(1)
+        else used.toFloat() / target.coerceAtLeast(1)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Column(Modifier.weight(1f)) {
+            CardNote(if (extra) "目标内" else "已摄入")
+            EnergyValue(minOf(target, used).toDouble(), "kcal")
+        }
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+            CardNote(if (extra) "超出目标" else "剩余")
+            EnergyValue(kotlin.math.abs(left.toDouble()), "kcal")
+        }
+    }
+    Box(Modifier.fillMaxWidth().height(9.dp).clip(CircleShape).background(right)) {
+        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).fillMaxHeight().background(colors.primary))
+    }
+    if (extra) CardNote("已摄入 $used kcal · 目标 $target kcal")
+}
+
+@Composable
+private fun HistoryContent(card: QueryCard) {
+    if (card.historyItems.isEmpty()) {
+        // Older conversations only stored formatted lines.
+        val legacy = remember { Regex("""^(.+) [0-9.]+ g(?: · (\d+ kcal))?$""") }
+        card.lines.take(4).forEach { line ->
+            val match = legacy.matchEntire(line)
+            if (match == null) CardNote(line)
+            else SummaryRow(match.groupValues[1]) {
+                Text(match.groupValues[2], fontSize = 14.sp)
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PlanButton("选择训练日", onTraining, modifier = Modifier.weight(1f))
-            PlanButton("预览计划", onPreview, primary = true, modifier = Modifier.weight(1f))
+        if (card.lines.size > 4) CardNote("另有 ${card.lines.size - 4} 条记录")
+        return
+    }
+    val colors = MiuixTheme.colorScheme
+    var last: HistoryItem? = null
+    card.historyItems.forEach { item ->
+        val first = last?.date != item.date || last?.meal != item.meal
+        if (first && last != null) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(colors.onSurface.copy(alpha = 0.08f)))
+        }
+        if (last?.date != item.date && card.query.start != card.query.end) {
+            val date = java.time.LocalDate.ofEpochDay(item.date)
+            CardNote("${date.monthValue}月${date.dayOfMonth}日")
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.width(40.dp)) {
+                if (first) Text(item.meal, fontSize = 13.sp, color = colors.onSurfaceVariantSummary, fontWeight = FontWeight.Medium)
+            }
+            Text(item.name, modifier = Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Text("${item.kcal} kcal", fontSize = 14.sp)
+        }
+        last = item
+    }
+    if (card.historyCount > card.historyItems.size) CardNote("另有 ${card.historyCount - card.historyItems.size} 条记录")
+}
+
+@Composable
+private fun IntakeContent(title: String, summary: IntakeSummary, balance: Boolean) {
+    val colors = MiuixTheme.colorScheme
+    val logged = summary.within + summary.over
+    val target = summary.target
+    if (balance && target != null && target > 0) {
+        BalanceContent(summary, target)
+        if (logged > 0) NutritionRow(summary.nutrition) else CardNote("当天暂无饮食记录")
+        return
+    }
+    SummaryRow(title) {
+        EnergyValue(summary.nutrition.caloriesKcal, if (target == null) "kcal / 天" else "/ $target kcal")
+    }
+    val ratio = if (target == null) summary.within.toFloat() / logged.coerceAtLeast(1)
+        else (summary.nutrition.caloriesKcal / target.coerceAtLeast(1)).toFloat().coerceIn(0f, 1f)
+    val overColor = if (colors.onSurface.luminance() > 0.5f)
+        androidx.compose.ui.graphics.Color(0xFFFFB66B) else androidx.compose.ui.graphics.Color(0xFFE49136)
+    val exceeded = target != null && summary.over > 0
+    val track = if (target == null && summary.over > 0) overColor else colors.onSurface.copy(alpha = 0.09f)
+    Box(Modifier.fillMaxWidth().height(7.dp).background(track, CircleShape)) {
+        Box(Modifier.fillMaxWidth(ratio).fillMaxHeight().background(if (exceeded) overColor else colors.primary, CircleShape))
+    }
+    if (target == null) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            CardNote("目标内 ${summary.within} 天")
+            CardNote("超出 ${summary.over} 天")
+        }
+    }
+    summary.balance?.let {
+        val prefix = if (target == null) "记录日合计" else ""
+        Text(prefix + if (it >= 0) "剩余 $it kcal" else "超出目标 ${-it} kcal",
+            fontSize = 14.sp)
+    }
+    if (logged > 0) NutritionRow(summary.nutrition) else CardNote("当天暂无饮食记录")
+}
+
+@Composable
+internal fun AssistantQueryCard(
+    card: QueryCard, enabled: Boolean, liked: Boolean, saved: Boolean,
+    onSwap: () -> Unit, browse: () -> Unit, onLike: () -> Unit, onRecord: () -> Unit, onDetail: () -> Unit,
+) {
+    val query = card.query
+    val start = java.time.LocalDate.ofEpochDay(query.start)
+    val end = java.time.LocalDate.ofEpochDay(query.end)
+    val range = if (start.year == end.year && start.year != java.time.LocalDate.now().year)
+        "${start.year}年${start.shortRange(end)}" else start.shortRange(end)
+    card.report?.let {
+        ReportCard(card, it, range, enabled, onDetail, browse)
+        return
+    }
+    val preset = card.preset
+    val colors = MiuixTheme.colorScheme
+    val detail = if (preset != null) "查看详情" else "查看完整统计"
+    val hasDetail = preset != null || query.kind != QueryKind.DISH
+    val caption = when {
+        query.kind == QueryKind.REMAINING && card.intake?.target != null -> "$range · 目标 ${card.intake.target} kcal"
+        card.historyCount > 0 -> "$range · ${card.historyCount} 条"
+        preset != null -> "${query.meal?.label ?: "推荐"} · ${preset.defaultGrams.roundToInt()} g" + if (saved) " · 已记录" else ""
+        card.mealAverage != null && start != end -> "$range · 记录 ${card.mealDays} 天"
+        card.intake != null && start != end -> "$range · 记录 ${card.intake.within + card.intake.over} 天"
+        else -> range
+    }
+    val explanation = listOfNotNull(
+        if (preset != null) card.lines.getOrNull(2) else null,
+        card.intake?.peakMeal?.let { "${it}的热量占比最高。" },
+        card.observation,
+        card.insight,
+    ).filter { it.isNotBlank() }.joinToString("\n")
+    if (explanation.isNotEmpty()) {
+        ChatBubble(explanation, fromUser = false, spacedMessageText = true)
+        Spacer(Modifier.height(6.dp))
+    }
+
+    val dish = query.kind == QueryKind.DISH
+    val open = if (hasDetail) CardAction(detail, enabled, onDetail) else null
+    val heading = when {
+        dish -> "饮食建议"
+        query.kind == QueryKind.HISTORY -> card.title
+        query.kind == QueryKind.REMAINING -> "热量余量"
+        else -> "饮食统计"
+    }
+    AssistantCard(
+        heading, caption,
+        primary = if (preset != null && !saved) CardAction("记录", enabled, onRecord) else null,
+        secondary = if (preset != null) CardAction("换一个", enabled, onSwap) else null,
+        detail = open,
+        trailing = {
+            if (preset != null) {
+                Box(Modifier.size(44.dp).clickable(enabled = enabled, onClick = onLike),
+                    contentAlignment = Alignment.Center) {
+                    Icon(AppSymbols.FavoritesFill, if (liked) "已喜欢" else "喜欢",
+                        Modifier.size(20.dp), tint = if (liked) colors.primary else colors.onSurface.copy(alpha = 0.42f))
+                }
+            }
+        },
+    ) {
+        when {
+            preset != null -> {
+                val nutrition = presetNutrition(preset)
+                SummaryRow(card.title) { EnergyValue(nutrition.caloriesKcal, "kcal / 份") }
+                NutritionRow(nutrition)
+            }
+            card.mealAverage != null -> {
+                SummaryRow(card.title) {
+                    EnergyValue(card.mealAverage.caloriesKcal, if (start == end) "kcal" else "kcal / 天")
+                }
+                NutritionRow(card.mealAverage)
+            }
+            query.kind == QueryKind.HISTORY -> HistoryContent(card)
+            card.intake != null -> IntakeContent(
+                if (card.title == "饮食统计") "已摄入" else card.title, card.intake, query.kind == QueryKind.REMAINING,
+            )
+            else -> {
+                if (heading != card.title) Text(card.title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                card.lines.forEachIndexed { index, line ->
+                    if (index == 0) Text(line, fontSize = 16.sp, fontWeight = FontWeight.Medium) else CardNote(line)
+                }
+            }
         }
     }
 }

@@ -27,6 +27,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 internal fun RecommendationRecordDialog(
     dish: DishRecommendation?,
     operation: RecommendationOperation,
+    requestedMeal: MealType? = null,
     onDismiss: () -> Unit,
     onSave: (DishRecommendation, Double, MealType) -> Unit,
 ) {
@@ -36,7 +37,7 @@ internal fun RecommendationRecordDialog(
     AnimatedOverlayDialog(
         show = dish != null,
         title = "记录饮食",
-        summary = displayedDish?.let { "是否将「${it.preset.name}」记录到今日饮食？" },
+        summary = displayedDish?.let { "是否将「${it.preset.name}」记录到今日${requestedMeal?.label ?: "饮食"}？" },
         onDismissRequest = onDismiss,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -47,7 +48,7 @@ internal fun RecommendationRecordDialog(
                     onClick = {
                         displayedDish?.let { selected ->
                             val now = LocalTime.now()
-                            onSave(selected, selected.preset.defaultGrams, mealTypeForMinuteOfDay(now.hour * 60 + now.minute))
+                            onSave(selected, selected.preset.defaultGrams, requestedMeal ?: mealTypeForMinuteOfDay(now.hour * 60 + now.minute))
                         }
                     },
                     enabled = !operation.busy && dish != null,

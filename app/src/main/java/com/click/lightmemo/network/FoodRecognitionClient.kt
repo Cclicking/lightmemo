@@ -328,6 +328,14 @@ class FoodRecognitionClient(
         return result.copy(reply = text, summary = retained)
     }
 
+    internal suspend fun assistantQuery(settings: com.click.lightmemo.data.AppSettings, instruction: String, query: String) =
+        withContext(Dispatchers.IO) {
+            validateConfig(settings.baseUrl, settings.apiKey)
+            complete(settings.baseUrl, settings.apiKey, settings.model, listOf(
+                textMessage("system", instruction), textMessage("user", query),
+            ), maxTokens = 800, requireCompleteReply = true).trim()
+        }
+
     internal suspend fun completeTargetPlanChat(
         preset: com.click.lightmemo.data.ApiPreset,
         context: String,

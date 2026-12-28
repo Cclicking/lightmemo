@@ -11,13 +11,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.rotate
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -35,6 +32,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.click.lightmemo.ui.basic.fadeOnPress
 import com.click.lightmemo.ui.components.AppSymbols
 import com.click.lightmemo.ui.components.navigationGlass
 import com.kyant.backdrop.Backdrop
@@ -89,10 +87,9 @@ internal fun AssistantWelcome(enabled: Boolean, onExample: (String) -> Unit) {
         @Composable
         fun Example(example: String, icon: ImageVector, tint: Color) {
             val interaction = remember { MutableInteractionSource() }
-            val pressed by interaction.collectIsPressedAsState()
             Row(
                 width.heightIn(min = 52.dp)
-                    .background(if (pressed) colors.onSurface.copy(alpha = 0.08f) else Color.Transparent, RoundedCornerShape(14.dp))
+                    .fadeOnPress(interaction)
                     .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = Role.Button) {
                         onExample(example)
                     }.padding(horizontal = 4.dp, vertical = 8.dp),
@@ -121,12 +118,13 @@ internal fun AssistantWelcome(enabled: Boolean, onExample: (String) -> Unit) {
 @Composable
 internal fun AssistantComposer(
     thread: AssistantThread, enabled: Boolean, focus: FocusRequester, backdrop: Backdrop, imeVisible: Boolean,
-    onDishes: () -> Unit, onBrowse: () -> Unit, onPlan: () -> Unit,
+    exampleRevision: Int,
+    configured: Boolean, onDishes: () -> Unit, onStats: () -> Unit, onBrowse: () -> Unit, onPlan: () -> Unit,
     onSend: () -> Unit, onStop: (() -> Unit)?,
 ) {
     var focused by remember { mutableStateOf(false) }
     var menuOpen by remember(thread.id) { mutableStateOf(false) }
-    val showShortcuts = thread.turns.isEmpty() && onStop == null
+    val showShortcuts = thread.turns.isEmpty() && onStop == null && !thread.loading
     val manager = LocalFocusManager.current
     LaunchedEffect(imeVisible) {
         if (!imeVisible && focused) manager.clearFocus()
@@ -138,7 +136,7 @@ internal fun AssistantComposer(
     val rotation by animateFloatAsState(if (menuOpen) 45f else 0f, tween(200), label = "shortcutToggle")
     val tint = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.72f)
     BoxWithConstraints(
-        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = if (imeVisible) 8.dp else 16.dp),
+        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
         val restingWidth = maxWidth * NavigationTabFraction + NavigationGap + NavigationAddSize
@@ -147,18 +145,24 @@ internal fun AssistantComposer(
             if (focused || imeVisible || menuOpen) expandedWidth else minOf(restingWidth, expandedWidth),
             tween(200), label = "assistantComposerWidth",
         )
-        Column(Modifier.width(width)) {
+        Column(Modifier.width(expandedWidth), horizontalAlignment = Alignment.CenterHorizontally) {
             AnimatedVisibility(
                 visible = showShortcuts && menuOpen,
                 enter = fadeIn(tween(200)) + expandVertically(tween(200), expandFrom = Alignment.Bottom),
                 exit = fadeOut(tween(150)) + shrinkVertically(tween(200), shrinkTowards = Alignment.Bottom),
             ) {
+                val shortcutSize = with(androidx.compose.ui.platform.LocalDensity.current) {
+                    minOf(14f, ((expandedWidth - 104.dp) / 13f).toSp().value).sp
+                }
                 Row(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
                     @Composable
                     fun Shortcut(label: String, icon: ImageVector, active: Boolean = true, action: () -> Unit) {
+                        val press = remember { MutableInteractionSource() }
                         val color = if (active) tint else tint.copy(alpha = 0.35f)
                         Row(
-                            Modifier.weight(1f).heightIn(min = 48.dp).clickable(enabled = active) {
+                            Modifier.weight(label.length + 1.5f).heightIn(min = 48.dp).fadeOnPress(press).clickable(
+                                interactionSource = press, indication = null, enabled = active, role = Role.Button,
+                            ) {
                                 menuOpen = false
                                 action()
                             },
@@ -166,40 +170,44 @@ internal fun AssistantComposer(
                             horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
                         ) {
                             Icon(icon, null, Modifier.size(16.dp), tint = color)
-                            Text(label, fontSize = 14.sp, color = color)
+                            Text(label, fontSize = shortcutSize, color = color, maxLines = 1)
                         }
                     }
                     Shortcut("吃什么", AppSymbols.AiScan, action = onDishes)
+                    Shortcut("统计", AppSymbols.Years, action = onStats)
                     Shortcut("我的计划", AppSymbols.Months, action = onBrowse)
-                    Shortcut("制定计划", AppSymbols.Edit, enabled, onPlan)
+                    Shortcut("制定计划", AppSymbols.Edit, enabled && configured, onPlan)
                 }
             }
-            AssistantChatInput(
-                thread.input, when {
-                    thread.pendingDates != null -> "输入目标、日期或回复…"
-                    thread.planning -> "回复助手…"
-                    else -> "记录饮食，安排下一餐"
-                },
-                enabled = enabled, onInputChange = { thread.input = it },
-                onSend = onSend, floating = true, capsule = true, glass = true,
-                modifier = Modifier.onFocusChanged {
-                    focused = it.isFocused
-                    if (focused) menuOpen = false
-                }.focusRequester(focus).navigationGlass(backdrop, ContinuousCapsule()),
-                beforeSend = if (!showShortcuts) null else ({
-                    Box(
-                        Modifier.size(44.dp).clickable {
-                            manager.clearFocus()
-                            menuOpen = !menuOpen
-                        },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(AppSymbols.Add, if (menuOpen) "收起快捷菜单" else "展开快捷菜单",
-                            Modifier.size(21.dp).rotate(rotation), tint = tint)
-                    }
-                }),
-                onStop = onStop, animateAction = true,
-            )
+            Box(Modifier.width(width)) {
+                AssistantChatInput(
+                    thread.input, when {
+                        thread.pendingDates != null -> "输入目标、日期或回复…"
+                        thread.planning -> "回复助手…"
+                        else -> "记录饮食，安排下一餐"
+                    },
+                    enabled = enabled, onInputChange = { thread.input = it },
+                    selectionRevision = exampleRevision, onSend = onSend, floating = true, capsule = true, glass = true,
+                    modifier = Modifier.onFocusChanged {
+                        focused = it.isFocused
+                        if (focused) menuOpen = false
+                    }.focusRequester(focus).navigationGlass(backdrop, ContinuousCapsule()),
+                    beforeSend = if (!showShortcuts) null else ({
+                        val press = remember { MutableInteractionSource() }
+                        Box(
+                            Modifier.size(44.dp).clickable(interactionSource = press, indication = null, role = Role.Button) {
+                                manager.clearFocus()
+                                menuOpen = !menuOpen
+                            },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(AppSymbols.Add, if (menuOpen) "收起快捷菜单" else "展开快捷菜单",
+                                Modifier.size(21.dp).rotate(rotation).fadeOnPress(press), tint = tint)
+                        }
+                    }),
+                    onStop = onStop, animateAction = true,
+                )
+            }
         }
     }
 }

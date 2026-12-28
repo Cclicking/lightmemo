@@ -33,6 +33,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import com.click.lightmemo.ui.components.AiConfigurationBanner
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
@@ -48,6 +50,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -247,6 +250,7 @@ internal fun AssistantChatInput(
     onStop: (() -> Unit)? = null,
     animateAction: Boolean = false,
     capsule: Boolean = false,
+    selectionRevision: Int = 0,
     beforeSend: (@Composable () -> Unit)? = null,
 ) {
     val canSend = onStop == null && enabled && input.isNotBlank()
@@ -256,10 +260,19 @@ internal fun AssistantChatInput(
         floating -> MiuixTheme.textStyles.main.withChatSpacing()
         else -> MiuixTheme.textStyles.main
     }
+    // A repeated example should also reset a manually moved cursor.
+    var editor by remember(selectionRevision) {
+        mutableStateOf(TextFieldValue(input, TextRange(input.length)))
+    }
+    val value = if (editor.text == input) editor else TextFieldValue(input, TextRange(input.length))
+    androidx.compose.runtime.SideEffect { editor = value }
     Box {
         TextField(
-            value = input,
-            onValueChange = onInputChange,
+            value = value,
+            onValueChange = { next ->
+                editor = next
+                if (next.text != input) onInputChange(next.text)
+            },
             label = if (capsule) "" else label,
             useLabelAsPlaceholder = true,
             enabled = enabled || onStop != null,
@@ -272,6 +285,7 @@ internal fun AssistantChatInput(
             ) else sheetFieldColors(),
             cornerRadius = if (capsule) 32.dp else if (floating) 24.dp else top.yukonga.miuix.kmp.basic.TextFieldDefaults.CornerRadius,
             textStyle = inputStyle,
+            cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { if (canSend) onSend() }),
             trailingIcon = if (input.isBlank() && !floating && onStop == null) null else ({

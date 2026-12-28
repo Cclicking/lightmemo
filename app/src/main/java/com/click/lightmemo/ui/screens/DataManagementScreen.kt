@@ -27,6 +27,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import android.widget.Toast
+import android.text.format.Formatter
+import com.click.lightmemo.data.TemporaryCache
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.click.lightmemo.FoodApp
 import com.click.lightmemo.ui.basic.SharedScrollBehavior as ScrollBehavior
 import com.click.lightmemo.ui.components.AnimatedOverlayDialog
@@ -296,6 +300,83 @@ fun DataManagementScreen(
             if (backupBusy) {
                 Text("正在处理，请稍候…")
             }
+        }
+
+        item { CacheManagementCard() }
+    }
+}
+
+@Composable
+private fun CacheManagementCard() {
+    val context = LocalContext.current
+    val app = context.applicationContext as FoodApp
+    var automatic by remember { mutableStateOf(app.cachePreferences.getBoolean("automatic", true)) }
+    var confirm by remember { mutableStateOf(false) }
+    var clearing by remember { mutableStateOf(false) }
+    var bytes by remember { mutableStateOf<Long?>(null) }
+    var failed by remember { mutableStateOf(false) }
+
+    LaunchedEffect(clearing) {
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                val freed = if (clearing) TemporaryCache.clear(app.cacheDir) else 0L
+                freed to TemporaryCache.size(app.cacheDir)
+            }
+        }
+        failed = result.isFailure
+        bytes = result.getOrNull()?.second
+        if (clearing) {
+            val message = result.fold(
+                onSuccess = { (freed, remaining) ->
+                    if (remaining > 0) "部分缓存未清理，请稍后重试"
+                    else "已释放 ${Formatter.formatFileSize(context, freed)}"
+                },
+                onFailure = { "清理失败，请稍后重试" },
+            )
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            clearing = false
+        }
+    }
+
+    AnimatedOverlayDialog(
+        show = confirm,
+        title = "清理缓存？",
+        summary = "将删除临时拍照文件、识别缓存和计划导出临时文件。请先完成拍照和分享。饮食记录和已保存的照片会保留。",
+        onDismissRequest = { confirm = false },
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(onClick = { confirm = false }, modifier = Modifier.weight(1f)) { Text("取消") }
+            Button(
+                onClick = { confirm = false; clearing = true },
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.buttonColorsPrimary(),
+            ) { Text("清理") }
+        }
+    }
+
+    Spacer(Modifier.height(4.dp))
+    SmallTitle(text = "缓存管理", modifier = Modifier.offset(x = (-16).dp))
+    Card(cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+        Column(Modifier.fillMaxWidth()) {
+            SwitchPreference(
+                title = "自动清理缓存",
+                summary = "应用启动时清理 7 天前的临时照片、识别缓存和计划导出文件",
+                checked = automatic,
+                onCheckedChange = {
+                    automatic = it
+                    app.cachePreferences.edit().putBoolean("automatic", it).apply()
+                },
+            )
+            ArrowPreference(
+                title = "清理缓存",
+                summary = when {
+                    clearing -> "正在清理…"
+                    failed -> "无法读取缓存大小"
+                    else -> bytes?.let { "可清理 ${Formatter.formatFileSize(context, it)}" } ?: "正在计算…"
+                },
+                enabled = !clearing && bytes != 0L,
+                onClick = { confirm = true },
+            )
         }
     }
 }

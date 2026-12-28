@@ -1,7 +1,6 @@
 package com.click.lightmemo
 
 import com.click.lightmemo.ui.components.AppSymbols
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -313,6 +312,7 @@ fun FoodAppRoot() {
             var showDeleteSelectedConfirm by remember { mutableStateOf(false) }
             var showUpdateDialog by rememberSaveable { mutableStateOf(false) }
             var todayCalendarExpanded by rememberSaveable { mutableStateOf(false) }
+            var assistantStatsDate by rememberSaveable { mutableStateOf<Long?>(null) }
             var statsCalendarExpanded by rememberSaveable { mutableStateOf(false) }
             var showDatePicker by remember { mutableStateOf(false) }
             val activity = context as? MainActivity
@@ -545,6 +545,7 @@ fun FoodAppRoot() {
                             selectedFoodIds = emptySet()
                             showDeleteSelectedConfirm = false
                         }
+                        if (it != 1) assistantStatsDate = null
                         selectedTab = it
                         showDatePicker = false
                     },
@@ -643,10 +644,7 @@ fun FoodAppRoot() {
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
                     topBar = { key(selectedTab) { MainTopBar() } },
-                    bottomBar = {
-                        if (selectedTab != 2 || androidx.compose.foundation.layout.WindowInsets.ime
-                                .asPaddingValues().calculateBottomPadding() == 0.dp) MainBottomBar()
-                    },
+                    bottomBar = { MainBottomBar() },
                     content = { padding ->
                         Box(modifier = Modifier.fillMaxSize()) {
                             GlassContentBox {
@@ -688,12 +686,20 @@ fun FoodAppRoot() {
                                         scrollBehavior = scrollBehavior,
                                         listState = statsList,
                                         calendarExpanded = statsCalendarExpanded,
+                                        initialDay = assistantStatsDate,
                                         palette = palette,
                                     )
                                     else -> AssistantScreen(
                                         thread, addVm, planVm, appSettings, padding,
                                         list = assistantList, covered = showAdd, scene = scene, inputBackdrop = backdrop,
                                         headerScroll = scrollBehavior.nestedScrollConnection,
+                                        stats = statsVm,
+                                        onStats = { day, month ->
+                                            assistantStatsDate = day
+                                            statsCalendarExpanded = month
+                                            statsList.requestScrollToItem(0)
+                                            selectedTab = 1
+                                        },
                                         onDishes = { session.openAssistantPage(context, null) },
                                         onDetail = { session.openAssistantPage(context, it) },
                                         onFood = { showAdd = true },

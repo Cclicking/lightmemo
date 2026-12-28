@@ -26,7 +26,7 @@ internal fun changesPlanPeriod(text: String): Boolean {
         nextWeek.containsMatchIn(value) || Regex("今天|明天|后天").containsMatchIn(value))
 }
 
-private fun naturalNumber(value: String): Int? {
+internal fun naturalNumber(value: String): Int? {
     if (value.first().isDigit()) return value.toIntOrNull()
     val parts = value.replace('两', '二').split('十')
     fun digit(s: String) = "零一二三四五六七八九".indexOf(s).takeIf { it > 0 }

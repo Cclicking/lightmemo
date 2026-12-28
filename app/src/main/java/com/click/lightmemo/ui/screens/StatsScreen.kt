@@ -109,6 +109,7 @@ fun StatsScreen(
     listState: LazyListState,
     calendarExpanded: Boolean,
     palette: FoodPaletteColors = FoodPaletteColors.Default,
+    initialDay: Long? = null,
 ) {
     val state by viewModel.uiState.collectAsState()
     val expenditure by viewModel.calorieExpenditure.collectAsState()
@@ -117,8 +118,8 @@ fun StatsScreen(
         onPauseOrDispose { }
     }
     val readError by viewModel.readError.collectAsState()
-    var selectedEpochDay by rememberSaveable { mutableLongStateOf(LocalDate.now().toEpochDay()) }
-    var anchorEpochDay by rememberSaveable { mutableLongStateOf(LocalDate.now().toEpochDay()) }
+    var selectedEpochDay by rememberSaveable { mutableLongStateOf(initialDay ?: LocalDate.now().toEpochDay()) }
+    var anchorEpochDay by rememberSaveable { mutableLongStateOf(initialDay ?: LocalDate.now().toEpochDay()) }
     var dailyHeatmapMode by rememberSaveable { mutableStateOf(DailyHeatmapMode.CALORIES) }
     val anchor = LocalDate.ofEpochDay(anchorEpochDay)
     val selectedDay = state.daily.firstOrNull { it.dateEpochDay == selectedEpochDay }

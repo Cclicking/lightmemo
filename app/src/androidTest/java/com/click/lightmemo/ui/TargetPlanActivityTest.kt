@@ -36,6 +36,10 @@ import com.click.lightmemo.network.FoodRecognitionClient
 import com.click.lightmemo.ui.basic.rememberSharedScrollBehavior
 import com.click.lightmemo.ui.screens.AssistantScreen
 import com.click.lightmemo.ui.screens.AssistantThread
+import com.click.lightmemo.ui.screens.AssistantQuery
+import com.click.lightmemo.ui.screens.QueryKind
+import com.click.lightmemo.ui.screens.Turn
+import com.click.lightmemo.ui.screens.statsCard
 import java.util.concurrent.TimeUnit
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -70,6 +74,81 @@ import org.junit.runner.RunWith
 class TargetPlanActivityTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val automation = instrumentation.uiAutomation
+
+    @Test fun assistantCardScreenshots(): Unit = runBlocking {
+        val app = instrumentation.targetContext.applicationContext as FoodApp
+        val repo = app.settingsRepository
+        val original = repo.settings.first()
+        if (original.apiKey.isBlank()) repo.updateActiveApiKey("ui-test-placeholder")
+        val activity = instrumentation.startActivitySync(Intent(app, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        fun capture(name: String) {
+            automation.waitForIdle(600, 4000)
+            val image = requireNotNull(automation.takeScreenshot())
+            try {
+                java.io.File(app.cacheDir, "$name.png").outputStream().use {
+                    check(image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                }
+            } finally {
+                image.recycle()
+            }
+        }
+        try {
+            tap(waitForText("助手").bounds())
+            waitForGreeting()
+            click("展开快捷菜单")
+            click("吃什么")
+            waitForText("记录")
+            waitForText("查看详情")
+            assertTrue(waitForText("查看详情").bounds().centerX() > waitForText("喜欢").bounds().centerX())
+            capture("recommendation")
+            click("换一个")
+            waitFor("另一道菜") {
+                val thread = androidx.lifecycle.ViewModelProvider(activity)[AssistantThread::class.java]
+                val dishes = thread.turns.mapNotNull { it.card?.preset?.name }
+                true.takeIf { dishes.size >= 2 && dishes.last() != dishes[dishes.lastIndex - 1] }
+            }
+            click("对话菜单")
+            click("新对话")
+            waitForGreeting()
+            val start = LocalDate.of(2026, 12, 21).toEpochDay()
+            val week = AssistantQuery(QueryKind.STATS, start, start + 6)
+            val sample = com.click.lightmemo.viewmodel.StatsViewModel.StatsUiState(
+                loggedDays = 7, daysHitTarget = 5, daysOverTarget = 2, averageKcal = 1943.0,
+                averageNutrition = com.click.lightmemo.domain.Nutrition(1943.0, 116.0, 202.0, 72.0),
+                mealCalories = mapOf(com.click.lightmemo.domain.MealType.DINNER to 5300.0),
+            )
+            instrumentation.runOnMainSync {
+                val thread = androidx.lifecycle.ViewModelProvider(activity)[AssistantThread::class.java]
+                thread.turns.addAll(listOf(Turn(request = "统计"), Turn(card = statsCard(week, sample, emptyList()))))
+            }
+            waitForText("1943")
+            waitForText("目标内 5 天")
+            waitForText("超出 2 天")
+            assertTrue(waitForText("晚餐的热量占比最高。").bounds().bottom < waitForText("饮食统计").bounds().top)
+            capture("statistics")
+            val question = "最近五天晚餐怎么样"
+            val query = requireNotNull(com.click.lightmemo.ui.screens.assistantQuery(
+                question, LocalDate.ofEpochDay(week.end), week))
+            val meals = listOf(720, 674, 676, 1327, 970).mapIndexed { i, kcal ->
+                com.click.lightmemo.domain.FoodLog(name = "测试晚餐", grams = 400.0,
+                    mealType = com.click.lightmemo.domain.MealType.DINNER,
+                    nutrition = com.click.lightmemo.domain.Nutrition(kcal.toDouble(), 38.0, 97.0, 37.0),
+                    dateEpochDay = query.start + i)
+            }
+            instrumentation.runOnMainSync {
+                val thread = androidx.lifecycle.ViewModelProvider(activity)[AssistantThread::class.java]
+                thread.turns.addAll(listOf(Turn(request = question),
+                    Turn(card = statsCard(query, sample.copy(elapsedDays = 5), meals))))
+            }
+            waitForText("873")
+            waitForText("晚餐分析")
+            capture("dinner")
+        } finally {
+            instrumentation.runOnMainSync { activity.finishAndRemoveTask() }
+            if (original.apiKey.isBlank()) repo.updateActiveApiKey("")
+        }
+    }
 
     @Test fun longHistoryOpensAtFirstMessageAfterLeavingTheBottom() {
         val app = instrumentation.targetContext.applicationContext as FoodApp
@@ -197,7 +276,9 @@ class TargetPlanActivityTest {
                 assertEquals(heading.left, subtitle.left)
                 val exampleButton = requireNotNull(clickable(waitForText(example)))
                 assertEquals(exampleButton.bounds().left, heading.left)
-                val initialWidth = waitFor("输入框") { editable() }.bounds().width()
+                val restingField = waitFor("输入框") { editable() }.bounds()
+                val initialWidth = restingField.width()
+                val navigationTop = waitForText("助手").bounds().top
                 click("展开快捷菜单")
                 waitForText("吃什么")
                 waitFor("展开输入框") { editable()?.takeIf { it.bounds().width() > initialWidth } }
@@ -208,11 +289,37 @@ class TargetPlanActivityTest {
                 goBack()
                 waitFor("收起输入框") { editable()?.takeIf { it.bounds().width() == initialWidth } }
                 click(example)
-                waitFor("输入示例") { editable()?.takeIf { it.text?.toString() == example } }
+                waitFor("示例光标位于末尾") {
+                    editable()?.takeIf {
+                        it.text?.toString() == example && it.textSelectionStart == example.length &&
+                            it.textSelectionEnd == example.length
+                    }
+                }
+                waitFor("输入框随键盘上移，导航栏留在屏幕底部") {
+                    val field = editable()?.bounds() ?: return@waitFor null
+                    true.takeIf {
+                        field.bottom < restingField.top && nodes(automation.rootInActiveWindow).none {
+                            it.matches("助手") && it.bounds().top < navigationTop
+                        }
+                    }
+                }
+                click("展开快捷菜单")
+                click("吃什么")
+                waitForText("记录")
+                click("记录")
+                waitForText("记录饮食")
+                click("取消")
+                click("喜欢")
+                waitForText("已喜欢")
+                click("已喜欢")
+                waitForText("喜欢")
+                click("换一个")
+                waitFor("新推荐") {
+                    true.takeIf { nodes(automation.rootInActiveWindow).count { it.matches("记录") } >= 2 }
+                }
                 repeat(2) { index ->
-                    click("展开快捷菜单")
-                    click("吃什么")
-                    waitForText("抽选菜品")
+                    click("查看详情")
+                    waitForText("随便吃")
                     assertFalse(nodes(automation.rootInActiveWindow).any { it.matches("助手") })
                     if (index == 0) click("返回") else goBack()
                     waitFor<AccessibilityNodeInfo>("保留助手草稿") { editable()?.takeIf { it.text?.toString() == example } }
@@ -226,6 +333,21 @@ class TargetPlanActivityTest {
                 click("对话菜单")
                 click("新对话")
                 waitFor<AccessibilityNodeInfo>("清空草稿") { editable()?.takeIf { it.text.isNullOrEmpty() } }
+                click("展开快捷菜单")
+                val shortcut = waitForText("吃什么").bounds()
+                val stats = waitFor("统计快捷按钮") {
+                    nodes(automation.rootInActiveWindow).firstOrNull {
+                        it.matches("统计") && it.bounds().centerY() in shortcut.top..shortcut.bottom
+                    }
+                }
+                tap(stats.bounds())
+                click("查看完整统计")
+                waitForText("展开月视图")
+                tap(waitForText("助手").bounds())
+                waitForText("查看完整统计")
+                click("对话菜单")
+                click("新对话")
+                waitForGreeting()
                 click("展开快捷菜单")
                 click("制定计划")
                 waitForText("输入目标、日期或回复…")
@@ -290,6 +412,110 @@ class TargetPlanActivityTest {
         }
     }
 
+    private fun sendCommand(command: String) {
+        automation.waitForIdle(350, 3000)
+        enterText(command)
+        waitForText(command)
+        automation.waitForIdle(250, 2000)
+        click("发送")
+    }
+
+    @Test fun assistantReportCommands() {
+        val app = instrumentation.targetContext.applicationContext as FoodApp
+        val activity = instrumentation.startActivitySync(Intent(app, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        try {
+            tap(waitForText("助手").bounds())
+            waitForGreeting()
+            sendCommand("本周饮食周报")
+            waitForText("每日摄入")
+            sendCommand("上一周")
+            sendCommand("午餐对比")
+            waitForText("餐次明细")
+            sendCommand("对比前7天")
+            sendCommand("本周计划执行")
+            waitForText("计划执行")
+            sendCommand("今天营养缺口")
+            waitForText("营养缺口")
+        } finally {
+            instrumentation.runOnMainSync { activity.finishAndRemoveTask() }
+        }
+    }
+
+    @Test fun assistantDraftAdjustsAndSwapsBeforeSaving() {
+        val app = instrumentation.targetContext.applicationContext as FoodApp
+        val activity = instrumentation.startActivitySync(Intent(app, CalorieTargetActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as CalorieTargetActivity
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            fun answer(json: String) = """{"choices":[{"message":{"content":${JSONObject.quote(json)}}}]}""".toResponseBody()
+            val body = answer("""{"reply":"整理完成","summary":"米饭150克，鸡胸肉120克","ready":true}""")
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                .code(200).message("OK").body(body).build()
+        }.build()
+        val client = FoodRecognitionClient(httpClient = http)
+        val settings = AppSettings(apiPresets = listOf(ApiPreset(apiKey = "test", baseUrl = "https://example.test")))
+        try {
+            instrumentation.runOnMainSync {
+                activity.setContent {
+                    FoodTheme {
+                        val thread: AssistantThread = viewModel {
+                            AssistantThread(app, client, java.io.File(app.cacheDir, "assistant-swap-test"))
+                        }
+                        val owner = androidx.navigationevent.compose.rememberNavigationEventDispatcherOwner(parent = null)
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner provides owner,
+                        ) {
+                            top.yukonga.miuix.kmp.basic.Scaffold {
+                                AssistantScreen(thread, viewModel(), viewModel(), settings,
+                                    PaddingValues(vertical = 48.dp), rememberLazyListState(), covered = false,
+                                    stats = viewModel(), onStats = { _, _ -> }, onDishes = {}, onDetail = {}, onFood = {},
+                                    inputBackdrop = com.kyant.backdrop.backdrops.rememberLayerBackdrop())
+                            }
+                        }
+                    }
+                }
+            }
+            waitForGreeting()
+            automation.waitForIdle(400, 3000)
+            enterText("午餐吃了米饭和鸡胸肉")
+            waitForText("午餐吃了米饭和鸡胸肉")
+            click("发送")
+            waitForText("372")
+            sendCommand("米饭改成75克")
+            waitForText("285")
+            sendCommand("替换米饭")
+            waitForText("应用到本餐")
+            sendCommand("换一个")
+            automation.waitForIdle(400, 2000)
+            click("应用到本餐")
+            automation.waitForIdle(300, 2000)
+            waitForText("确认记录")
+            instrumentation.runOnMainSync {
+                val thread = androidx.lifecycle.ViewModelProvider(activity)[AssistantThread::class.java]
+                val draft = requireNotNull(thread.draft)
+                assertTrue(draft.items.first().food.name != "米饭")
+                assertTrue(kotlin.math.abs(draft.calories - 285) < 4)
+            }
+            // Persistence checks run only on a disposable emulator, never in the default device suite.
+            if (InstrumentationRegistry.getArguments().getString("disposableMealTest") == "true") {
+                val before = runBlocking { app.foodLogRepository.readAll() }.map { it.id }.toSet()
+                val thread = androidx.lifecycle.ViewModelProvider(activity)[AssistantThread::class.java]
+                val expected = requireNotNull(thread.draft)
+                click("确认记录")
+                instrumentation.runOnMainSync { thread.confirmDraft(expected) }
+                waitFor("草稿已写入") {
+                    nodes(automation.rootInActiveWindow).firstOrNull { it.text?.toString()?.contains("已记录今日") == true }
+                }
+                val saved = runBlocking { app.foodLogRepository.readAll() }.filterNot { it.id in before }
+                assertEquals(expected.items.size, saved.size)
+                assertEquals(expected.calories, saved.sumOf { it.nutrition.caloriesKcal }, 0.01)
+                assertTrue(saved.all { it.mealType == expected.meal })
+            }
+        } finally {
+            instrumentation.runOnMainSync { activity.finish() }
+        }
+    }
+
     @Test fun supplementAfterBreakfastRecoversEmptyStreamWithoutLosingEggs() {
         val app = instrumentation.targetContext.applicationContext as FoodApp
         val activity = instrumentation.startActivitySync(Intent(app, CalorieTargetActivity::class.java)
@@ -316,7 +542,7 @@ class TargetPlanActivityTest {
                         }
                         AssistantScreen(thread, viewModel(), viewModel(), settings,
                             PaddingValues(vertical = 48.dp), rememberLazyListState(), covered = false,
-                            onDishes = {}, onDetail = {}, onFood = {},
+                            stats = viewModel(), onStats = { _, _ -> }, onDishes = {}, onDetail = {}, onFood = {},
                             inputBackdrop = com.kyant.backdrop.backdrops.rememberLayerBackdrop())
                     }
                 }
@@ -324,7 +550,7 @@ class TargetPlanActivityTest {
             enterText("早餐吃了两个蛋")
             click("发送")
             waitForText("鸡蛋")
-            click("补充食物")
+            sendCommand("补充食物")
             enterText("还有牛奶250毫升")
             click("发送")
             waitForText("牛奶")
@@ -368,7 +594,7 @@ class TargetPlanActivityTest {
                         }
                         AssistantScreen(thread, viewModel(), viewModel(), settings,
                             PaddingValues(vertical = 48.dp), rememberLazyListState(), covered = false,
-                            onDishes = {}, onDetail = {}, onFood = {},
+                            stats = viewModel(), onStats = { _, _ -> }, onDishes = {}, onDetail = {}, onFood = {},
                             inputBackdrop = com.kyant.backdrop.backdrops.rememberLayerBackdrop())
                     }
                 }

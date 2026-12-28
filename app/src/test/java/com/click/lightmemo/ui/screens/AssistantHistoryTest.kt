@@ -21,6 +21,51 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = FoodApp::class)
 class AssistantHistoryTest {
+    @Test fun localCardsAndFollowUpsSurviveReopeningWithoutApi(): Unit = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<FoodApp>()
+        Dispatchers.setMain(Dispatchers.Unconfined)
+        val plan = TargetPlanViewModel(app)
+        val stats = com.click.lightmemo.viewmodel.StatsViewModel(app)
+        val thread = AssistantThread(app)
+        val settings = com.click.lightmemo.data.AppSettings()
+        try {
+            withTimeout(20_000) {
+                suspend fun query(text: String): QueryCard {
+                    thread.send(text, settings, plan, stats = stats)
+                    while (thread.loading) delay(10)
+                    assertNull(thread.warning)
+                    return requireNotNull(thread.turns.last().card)
+                }
+                val week = query("统计")
+                val recent = query("换成近三天")
+                assertEquals(QueryKind.STATS, recent.query.kind)
+                assertEquals(LocalDate.now().toEpochDay(), recent.query.end)
+                assertEquals(recent.query.end - 2, recent.query.start)
+                val before = thread.turns.toList()
+                thread.send("换个范围", settings, plan, stats = stats)
+                assertNotNull(thread.warning)
+                assertEquals(before, thread.turns.toList())
+                assertTrue(thread.turns.none { it.food != null })
+                assertEquals(week.query.start - 7, query("上周呢").query.start)
+                val dish = requireNotNull(query("吃什么").preset)
+                val id = thread.id
+                val turns = thread.turns.toList()
+                thread.select(null, plan)
+                while (thread.loading) delay(10)
+                thread.select(id, plan)
+                while (thread.loading) delay(10)
+                assertEquals(turns, thread.turns.toList())
+                assertNotEquals(dish.name, requireNotNull(query("换一个").preset).name)
+                assertEquals(QueryKind.REMAINING, query("今天还能吃多少").query.kind)
+            }
+        } finally {
+            stats.viewModelScope.cancel()
+            thread.viewModelScope.cancel()
+            plan.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
     @Test fun restoresLegacyThreadAndLocksSwitchingUntilCancellation() = runBlocking {
         val app = ApplicationProvider.getApplicationContext<FoodApp>()
         app.settingsRepository.updateActiveApiKey("test-key")
