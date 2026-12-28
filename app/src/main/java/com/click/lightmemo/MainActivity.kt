@@ -81,6 +81,7 @@ import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.rememberNavigationEventDispatcherOwner
 import com.click.lightmemo.ui.screens.AddFoodRoute
 import com.click.lightmemo.ui.screens.AppUpdateDialog
+import com.click.lightmemo.ui.screens.ConversationClearDialog
 import com.click.lightmemo.ui.screens.ApiSettingsScreen
 import com.click.lightmemo.ui.screens.AppearanceSettingsScreen
 import com.click.lightmemo.ui.screens.AboutScreen
@@ -771,6 +772,7 @@ fun FoodAppRoot() {
                                 state = appUpdateState,
                                 onDismiss = { showUpdateDialog = false },
                             )
+                            ConversationClearDialog(menu, thread, planVm)
                         }
                     },
                 )
