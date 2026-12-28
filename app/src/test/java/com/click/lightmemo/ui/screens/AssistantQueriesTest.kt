@@ -13,6 +13,20 @@ class AssistantQueriesTest {
     private fun query(text: String, last: AssistantQuery? = null) =
         requireNotNull(assistantQuery(text, today, last))
 
+    @Test fun recentEndsTodayEvenOnMonday() {
+        val monday = LocalDate.of(2026, 12, 28)
+        val end = monday.toEpochDay()
+        val analysis = requireNotNull(assistantQuery("分析一下最近的热量", monday))
+        assertEquals(QueryKind.ANALYSIS, analysis.kind)
+        assertEquals(end - 6, analysis.start)
+        assertEquals(end, analysis.end)
+        assertEquals(end, assistantQuery("有什么建议", monday, analysis)?.end)
+        val gap = assistantQuery("昨天蛋白质情况", monday)
+        assertEquals(AssistantQuery(QueryKind.EXECUTION, end - 6, end), assistantQuery("近期计划执行怎么样", monday, gap))
+        assertEquals(end - 2, assistantQuery("最近3天的热量", monday)?.start)
+        assertEquals(today.minusDays(6).toEpochDay(), query("最近情况").start)
+    }
+
     @Test fun welcomeExamplesWorkWithoutAnApiKey() {
         val examples = localExamples.flatMap { listOf(it.record, it.report, it.suggestion) }
         assertEquals(examples.size, examples.distinct().size)

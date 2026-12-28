@@ -18,6 +18,7 @@ fun AnimatedOverlayDialog(
     modifier: Modifier = Modifier,
     onDismissRequest: () -> Unit,
     onDismissFinished: () -> Unit = {},
+    defaultWindowInsetsPadding: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     var mounted by remember { mutableStateOf(show) }
@@ -30,6 +31,7 @@ fun AnimatedOverlayDialog(
         OverlayDialog(
             show = show,
             modifier = modifier,
+            defaultWindowInsetsPadding = defaultWindowInsetsPadding,
             title = title,
             summary = summary,
             onDismissRequest = onDismissRequest,

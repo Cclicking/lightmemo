@@ -34,9 +34,7 @@ import java.util.UUID
 private const val ExtraSession = "targetPlanSession"
 private const val ExtraPage = "targetPlanPage"
 private const val ExtraDay = "targetPlanDay"
-private const val ExtraFromChat = "targetPlanFromChat"
 
-// The daily-goals activity owns the conversation while each detail page has its own window.
 internal class TargetPlanSessionOwner(app: Application, private val state: SavedStateHandle) : AndroidViewModel(app) {
     val id: String = state.get<String>(ExtraSession) ?: UUID.randomUUID().toString().also { state[ExtraSession] = it }
     private val models by lazy {
@@ -52,7 +50,6 @@ internal class TargetPlanSessionOwner(app: Application, private val state: Saved
         context.startActivity(Intent(context, target)
             .putExtra(ExtraSession, id)
             .putExtra(ExtraPage, page?.name)
-            .putExtra(ExtraFromChat, true)
             .putExtra("assistantPage", true))
     }
 
@@ -122,6 +119,12 @@ class CalorieTargetActivity : SecondarySettingsActivity() {
         val calendarRevision by session.calendarRevision.collectAsState()
         DailyGoalsScreen(
             settingsVm, plan, contentPadding, scrollBehavior, advanced, day, calendarRevision, session::selectDay,
+            openAssistant = {
+                startActivity(Intent(this, com.click.lightmemo.MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    .putExtra(com.click.lightmemo.widget.FoodWidgets.EXTRA_DESTINATION, "assistant"))
+                finish()
+            },
         ) { page ->
             plan.clearMessage()
             startActivity(Intent(this, TargetPlanActivity::class.java)
@@ -140,8 +143,6 @@ class TargetPlanActivity : SecondarySettingsActivity() {
     private val plan by lazy { sessionId?.let { (application as FoodApp).targetPlan(it) } }
     override val pageTitle: String get() = page?.title.orEmpty()
     override val headerBlurOverhang = 24.dp
-    // The conversation can scroll to an answer without dispatching a scroll gesture to the header.
-    override val alwaysShowHeaderBlur: Boolean get() = page == PlanPage.Chat
 
     override fun onPageBack() {
         if (plan?.busy?.value == true) return
@@ -159,8 +160,7 @@ class TargetPlanActivity : SecondarySettingsActivity() {
         startActivity(Intent(this, TargetPlanActivity::class.java)
             .putExtra(ExtraSession, sessionId)
             .putExtra(ExtraPage, next.name)
-            .putExtra(ExtraDay, intent.getLongExtra(ExtraDay, LocalDate.now().toEpochDay()))
-            .putExtra(ExtraFromChat, page == PlanPage.Chat))
+            .putExtra(ExtraDay, intent.getLongExtra(ExtraDay, LocalDate.now().toEpochDay())))
     }
 
     private fun returnToCalendar(focusDay: Long? = null) {
@@ -183,7 +183,6 @@ class TargetPlanActivity : SecondarySettingsActivity() {
         val settings by settingsVm.settings.collectAsState()
         val ready by settingsVm.settingsReady.collectAsState()
         val busy by viewModel.busy.collectAsState()
-        val fromChat = intent.getBooleanExtra(ExtraFromChat, false)
         val hasLargeTitle = LocalConfiguration.current.screenWidthDp < 600
         val pagePadding = remember(contentPadding, scrollBehavior, hasLargeTitle) {
             object : PaddingValues by contentPadding {
@@ -198,13 +197,9 @@ class TargetPlanActivity : SecondarySettingsActivity() {
         if (ready) TargetPlanDetailsScreen(
             currentPage, settings, viewModel, pagePadding, scrollBehavior,
             selected = intent.getLongExtra(ExtraDay, LocalDate.now().toEpochDay()),
-            fromChat = fromChat, showRange = intent.getBooleanExtra("assistantPage", false),
+            fromAssistant = intent.getBooleanExtra("assistantPage", false),
             onOpen = ::open,
             onBack = ::onPageBack,
-            onChatReady = {
-                if (!fromChat) open(PlanPage.Chat)
-                finish()
-            },
             onDayEdited = { returnToCalendar() },
             onApplied = {
                 if (intent.getBooleanExtra("assistantPage", false)) {

@@ -60,7 +60,6 @@ import com.click.lightmemo.data.TargetPlanSchedule
 import com.click.lightmemo.ui.basic.ContentPressIndication
 import com.click.lightmemo.ui.basic.SharedScrollBehavior
 import com.click.lightmemo.ui.basic.fadeOnPress
-import com.click.lightmemo.ui.components.AiConfigurationBanner
 import com.click.lightmemo.ui.components.AnimatedOverlayDialog
 import com.click.lightmemo.viewmodel.TargetPlanViewModel
 import java.time.LocalDate
@@ -102,23 +101,12 @@ internal fun PlanDataSetup(
     settings: AppSettings,
     today: LocalDate,
     busy: Boolean,
-    forChat: Boolean,
-    onExternal: () -> Unit = {},
-    onManual: () -> Unit = {},
     onContinue: (TargetPlanRange, Boolean) -> Unit,
 ) {
     var start by rememberSaveable { mutableStateOf(today.plusDays(1).toEpochDay()) }
     var end by rememberSaveable { mutableStateOf(start + 13) }
     var selecting by rememberSaveable { mutableStateOf("") }
     var includeProfile by rememberSaveable { mutableStateOf(false) }
-    if (forChat && !settings.isRecognitionConfigured) {
-        AiConfigurationBanner()
-        PlanActionGroup {
-            PlanAction("使用外部 AI", AppSymbols.File, onExternal)
-            ArrowPreference(title = "手动设置目标", onClick = onManual)
-        }
-        return
-    }
     val from = LocalDate.ofEpochDay(start)
     val through = LocalDate.ofEpochDay(end)
     val intakeStart = today.minusDays(PlanIntakeDays - 1L)
@@ -149,7 +137,7 @@ internal fun PlanDataSetup(
             selecting = ""
         }, enabled = !busy)
     }
-    if (!forChat) PlanActionGroup {
+    PlanActionGroup {
         BasicComponent(
             title = "导出资料",
             summary = "${intakeStart.shortRange(today)}摄入与记录覆盖、一般目标、期间安排",
@@ -165,7 +153,7 @@ internal fun PlanDataSetup(
         }
     }
     PlanButton(
-        if (busy) "正在整理资料…" else if (forChat) "进入计划对话" else "生成 Markdown 资料",
+        if (busy) "正在整理资料…" else "生成 Markdown 资料",
         { onContinue(TargetPlanRange(from, through), includeProfile && settings.hasPersonalProfile) },
         primary = true, enabled = !busy,
     )

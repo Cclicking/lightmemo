@@ -64,7 +64,6 @@ internal fun PickSourceContent(
     onCamera: () -> Unit,
     onManual: () -> Unit,
     onPreset: () -> Unit,
-    onFoodChat: () -> Unit,
     canRetryRecognition: Boolean = false,
     onRetryRecognition: () -> Unit = {},
     onCancelRecognition: (() -> Unit)? = null,
@@ -224,12 +223,6 @@ internal fun PickSourceContent(
             error = error,
             canRetry = canRetryRecognition,
             onRetry = onRetryRecognition,
-        )
-        MethodButton(
-            icon = { Icon(AppSymbols.AiScan, contentDescription = null) },
-            label = "智能识别",
-            enabled = !recognizing,
-            onClick = onFoodChat,
         )
     }
 }

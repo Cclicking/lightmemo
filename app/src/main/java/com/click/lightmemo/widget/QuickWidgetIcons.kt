@@ -27,6 +27,7 @@ internal object QuickWidgetIcons {
         val icon = when (action) {
             WidgetAction.CAMERA -> bitmap(context, R.drawable.ic_shortcut_camera_glyph)
             WidgetAction.GALLERY -> bitmap(context, R.drawable.ic_shortcut_gallery_glyph)
+            WidgetAction.ASSISTANT -> bitmap(AppIcons.assistant)
             WidgetAction.MANUAL -> bitmap(context, R.drawable.ic_shortcut_text_glyph)
             WidgetAction.TODAY -> bitmap(AppIcons.today(today.dayOfMonth))
             WidgetAction.STATS -> bitmap(AppIcons.stats)

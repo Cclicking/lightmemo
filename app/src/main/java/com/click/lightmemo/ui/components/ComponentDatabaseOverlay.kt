@@ -1,5 +1,14 @@
 package com.click.lightmemo.ui.components
 
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.imeAnimationTarget
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.captionBar
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -9,7 +18,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.ui.graphics.Color
@@ -93,6 +105,8 @@ fun ComponentDatabaseOverlay(
 
     AnimatedOverlayDialog(
         show = show,
+        defaultWindowInsetsPadding = false,
+        modifier = Modifier.pickerInsets(),
         title = when {
             adding -> "添加食物成分"
             current.replaceComponentName -> "更换食物"
@@ -108,7 +122,7 @@ fun ComponentDatabaseOverlay(
             val colors = MiuixTheme.colorScheme
             val focus = LocalFocusManager.current
             Row(
-                Modifier.fillMaxWidth().background(colors.onSurface.copy(alpha = 0.06f), RoundedCornerShape(16.dp))
+                Modifier.fillMaxWidth().background(colors.onSurface.copy(alpha = 0.06f), CircleShape)
                     .padding(start = 16.dp).heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -162,39 +176,46 @@ fun ComponentDatabaseOverlay(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 )
             }
-            val results = if (pending || query.isEmpty()) emptyList() else current.results
-            val secondary = colors.onSurfaceVariantSummary
-            if (query.isNotEmpty()) {
-                if (pending || current.loading) {
-                    LinearProgressIndicator(progress = null, modifier = Modifier.fillMaxWidth())
-                } else if (results.isEmpty() || current.error != null) {
-                    Text(current.error ?: "未找到匹配的食物", color = secondary, style = MiuixTheme.textStyles.body2)
-                } else {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("搜索结果", color = secondary, style = MiuixTheme.textStyles.footnote1)
-                        Text("每 100 g", color = secondary, style = MiuixTheme.textStyles.footnote1)
+            Column(
+                modifier = Modifier.weight(1f, fill = false).fillMaxWidth().animateContentSize(
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 420f),
+                ),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                val results = if (pending || query.isEmpty()) emptyList() else current.results
+                val secondary = colors.onSurfaceVariantSummary
+                if (query.isNotEmpty()) {
+                    if (pending || current.loading) {
+                        LinearProgressIndicator(progress = null, modifier = Modifier.fillMaxWidth())
+                    } else if (results.isEmpty() || current.error != null) {
+                        Text(current.error ?: "未找到匹配的食物", color = secondary, style = MiuixTheme.textStyles.body2)
+                    } else {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("搜索结果", color = secondary, style = MiuixTheme.textStyles.footnote1)
+                            Text("每 100 g", color = secondary, style = MiuixTheme.textStyles.footnote1)
+                        }
                     }
                 }
-            }
-            LazyColumn(
-                modifier = Modifier.weight(1f, fill = false).heightIn(max = 356.dp),
-                contentPadding = PaddingValues(bottom = 8.dp),
-            ) {
-                items(results, key = { "${it.dataType}:${it.sourceId}" }) { reference ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        cornerRadius = 14.dp,
-                        insideMargin = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
-                        onClick = { onSelect(current.componentId, query, grams, reference) },
-                    ) {
-                        DatabaseResultContent(reference, palette, reference == current.pinnedReference)
+                LazyColumn(
+                    modifier = Modifier.weight(1f, fill = false).heightIn(max = 356.dp),
+                    contentPadding = PaddingValues(bottom = 8.dp),
+                ) {
+                    items(results, key = { "${it.dataType}:${it.sourceId}" }) { reference ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            cornerRadius = 14.dp,
+                            insideMargin = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
+                            onClick = { onSelect(current.componentId, query, grams, reference) },
+                        ) {
+                            DatabaseResultContent(reference, palette, reference == current.pinnedReference)
+                        }
                     }
                 }
             }
             val canEstimate = onEstimateNutrition != null &&
                 (current.allowAiEstimate || current.replaceComponentName ||
                     (adding && current.componentId == NewComponentId))
-            if (canEstimate && query.isNotEmpty()) {
+            AnimatedVisibility(visible = canEstimate && query.isNotEmpty()) {
                 val estimateWeightG = if (adding) {
                     grams.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 } ?: 100.0
                 } else {
@@ -202,7 +223,7 @@ fun ComponentDatabaseOverlay(
                 }
                 Button(
                     onClick = {
-                        onEstimateNutrition.invoke(
+                        onEstimateNutrition?.invoke(
                             current.componentId,
                             query,
                             estimateWeightG,
@@ -292,4 +313,19 @@ private fun Nutrient(name: String, grams: Double, color: Color) {
         Spacer(Modifier.width(4.dp))
         Text("$name ${grams.formatInput()}g", fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
     }
+}
+
+// Animate the outer constraints and bottom position together, including on IMEs
+// that report their final inset in a single frame.
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Modifier.pickerInsets(): Modifier {
+    val density = LocalDensity.current
+    val bars = WindowInsets.navigationBars.union(WindowInsets.captionBar)
+    val bottom by animateIntAsState(
+        targetValue = maxOf(bars.getBottom(density), WindowInsets.imeAnimationTarget.getBottom(density)),
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 600f),
+        label = "Food picker keyboard inset",
+    )
+    return windowInsetsPadding(bars.union(WindowInsets(bottom = bottom)))
 }

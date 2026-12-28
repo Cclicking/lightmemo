@@ -133,7 +133,6 @@ enum class ShortcutAddAction {
     CAMERA,
     GALLERY,
     MANUAL,
-    CHAT,
 }
 
 class MainActivity : ComponentActivity() {
@@ -226,7 +225,6 @@ class MainActivity : ComponentActivity() {
             SHORTCUT_CAMERA -> openShortcutAddAction.value = ShortcutAddAction.CAMERA
             SHORTCUT_GALLERY -> openShortcutAddAction.value = ShortcutAddAction.GALLERY
             SHORTCUT_MANUAL -> openShortcutAddAction.value = ShortcutAddAction.MANUAL
-            SHORTCUT_CHAT -> openShortcutAddAction.value = ShortcutAddAction.CHAT
         }
         // Drop extras so a config change does not re-open the same destination.
         intent?.removeExtra(EXTRA_SHORTCUT)
@@ -249,7 +247,6 @@ class MainActivity : ComponentActivity() {
         private const val SHORTCUT_CAMERA = "camera"
         private const val SHORTCUT_GALLERY = "gallery"
         private const val SHORTCUT_MANUAL = "manual"
-        private const val SHORTCUT_CHAT = "chat"
     }
 }
 
@@ -319,8 +316,8 @@ fun FoodAppRoot() {
             val widgetDestination = activity?.widgetDestination?.collectAsState()?.value
             LaunchedEffect(widgetDestination) {
                 if (widgetDestination != null) {
-                    selectedTab = when (widgetDestination) { "stats" -> 1; "recommend" -> 2; else -> 0 }
-                    todayVm.selectDate(LocalDate.now())
+                    selectedTab = when (widgetDestination) { "stats" -> 1; "recommend", "assistant" -> 2; else -> 0 }
+                    if (widgetDestination != "assistant") todayVm.selectDate(LocalDate.now())
                     if (widgetDestination == "recommend") activity.widgetDish?.let(statsVm::saveRecommendationResult)
                     if (widgetDestination == "recommend") session.openAssistantPage(context, null)
                     activity.widgetDish = null
@@ -714,7 +711,6 @@ fun FoodAppRoot() {
                         show = showAdd,
                         title = when (addState.step) {
                             AddStep.PickSource -> "添加食物"
-                            AddStep.Chat -> "智能识别"
                             AddStep.PresetList -> "预设食物"
                             is AddStep.PresetEdit -> "编辑预设"
                             is AddStep.Manual -> "文字录入"
@@ -724,8 +720,6 @@ fun FoodAppRoot() {
                         liquidGlassBackdrop = if (blurGlassSupported) backdrop else null,
                         dimBackground = true,
                         sheetOffsetDp = statusBarsPadding + 5.dp,
-                        resizeForIme = addState.step != AddStep.Chat,
-                        extendedTopBarBlur = addState.step == AddStep.Chat,
                         snapTopBarMaterialOnScroll = addState.step == AddStep.PresetList ||
                             addState.step is AddStep.Review,
                         onDismissRequest = { if (!addState.saving) showAdd = false },
@@ -761,7 +755,7 @@ fun FoodAppRoot() {
                         AddFoodRoute(
                             viewModel = addVm,
                             contentPadding = PaddingValues(top = 61.dp,
-                                bottom = 24.dp + if (addState.step == AddStep.Chat) statusBarsPadding + 5.dp else 0.dp),
+                                bottom = 24.dp),
                             scrollBehavior = null,
                             listState = addList,
                             onDone = { showAdd = false },

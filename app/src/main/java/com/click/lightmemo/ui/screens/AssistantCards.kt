@@ -29,9 +29,9 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private val quantity = Regex("""^(.+?)\s*((?:约\s*)?\d+(?:\.\d+)?\s*(?:毫升|克|千克|毫克|升|ml|kg|g|个|枚|杯|份|片|碗|勺|块|根|盒|袋|瓶|条|颗))$""", RegexOption.IGNORE_CASE)
+private val quantity = Regex("""^(.*?)\s*((?:约\s*)?\d+(?:\.\d+)?\s*(?:毫升|克|千克|毫克|升|ml|kg|g|个|枚|杯|份|片|碗|勺|块|根|盒|袋|瓶|条|颗))$""", RegexOption.IGNORE_CASE)
 
-// Presentation only. Keep compound descriptions and parenthesized estimates intact.
+// Keep compound descriptions and parenthesized estimates intact.
 internal fun mealRows(summary: String): List<Pair<String, String?>> {
     val rows = buildList {
         var depth = 0
@@ -48,10 +48,21 @@ internal fun mealRows(summary: String): List<Pair<String, String?>> {
         }
         add(summary.substring(start))
     }
-    return rows.map(String::trim).filter(String::isNotBlank).map { line ->
+    val items = mutableListOf<Pair<String, String?>>()
+    for (row in rows) {
+        val line = row.trim().trimEnd('。').trimEnd()
+        if (line.isEmpty()) continue
         val parts = quantity.matchEntire(line)?.groupValues
-        if (parts == null) line to null else parts[1].trim() to parts[2]
+        val previous = items.lastOrNull()
+        when {
+            parts == null -> items.add(line to null)
+            parts[1].isNotBlank() -> items.add(parts[1].trim() to parts[2])
+            previous != null && previous.second == null ->
+                items[items.lastIndex] = previous.first to parts[2]
+            else -> items.add(line to null)
+        }
     }
+    return items
 }
 
 
@@ -322,7 +333,7 @@ internal fun AssistantQueryCard(
     val range = if (start.year == end.year && start.year != java.time.LocalDate.now().year)
         "${start.year}年${start.shortRange(end)}" else start.shortRange(end)
     card.report?.let {
-        ReportCard(card, it, range, enabled, onDetail, browse)
+        ReportCard(card, it, range)
         return
     }
     val preset = card.preset

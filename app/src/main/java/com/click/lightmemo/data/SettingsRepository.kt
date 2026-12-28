@@ -605,6 +605,7 @@ class SettingsRepository(
             fat = prefs[Keys.FAT_RING] ?: FoodColorPalette.Multicolor.fat,
         )
         val storedPalette = when {
+            storedTheme == ColorThemePreset.MULTICOLOR -> FoodColorPalette.Multicolor
             !hasNewPalette && (prefs.contains(Keys.PROTEIN_RING) || prefs.contains(Keys.CARBS_RING) || prefs.contains(Keys.FAT_RING)) -> legacyPalette
             storedTheme == ColorThemePreset.CUSTOM && !prefs.contains(Keys.CALORIE_PROGRESS) ->
                 FoodColorPalette.forPreset(ColorThemePreset.CUSTOM, storedSeed)

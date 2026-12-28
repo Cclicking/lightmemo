@@ -15,13 +15,33 @@ internal data class LogCommand(
 private val slots = "早餐|午餐|晚餐|加餐"
 private fun slot(value: String) = MealType.entries.find { it.label == value }
 
+private val copyDate = Regex("昨天|前天|[0-9]{1,2}[号日]")
+
+private fun sourceDay(value: String, today: LocalDate): Long? = when (value) {
+    "昨天" -> today.minusDays(1)
+    "前天" -> today.minusDays(2)
+    else -> {
+        val day = value.dropLast(1).toInt()
+        val month = if (day > today.dayOfMonth) today.minusMonths(1) else today
+        if (day !in 1..month.lengthOfMonth()) null else month.withDayOfMonth(day)
+    }
+}?.toEpochDay()
+
+internal fun retryMealCopy(text: String, previousRequest: String?, today: LocalDate): LogCommand? {
+    if (previousRequest == null || !copyDate.matches(text)) return null
+    val previous = logCommand(previousRequest, today)?.takeIf { it.action == LogAction.COPY } ?: return null
+    val day = sourceDay(text, today) ?: return LogCommand(LogAction.CLARIFY)
+    return previous.copy(day = day)
+}
+
 internal fun logCommand(text: String, today: LocalDate, previous: AssistantQuery? = null): LogCommand? {
     val s = text.filterNot(Char::isWhitespace).trimEnd('。', '！', '!').removePrefix("请").removePrefix("帮我")
         .removePrefix("把").replace("早上", "早餐").replace("中午", "午餐").replace("晚上", "晚餐")
     if (Regex("撤销(上一次|上次|刚才的|刚才)?(记录|操作|修改|删除)?").matches(s)) return LogCommand(LogAction.UNDO)
-    Regex("(?:今天)?($slots)(?:和|跟|照搬|照抄)昨天(?:的)?($slots)?(?:一样|相同)?").matchEntire(s)?.let {
+    Regex("(?:今天)?($slots)(?:和|跟|照搬|照抄)(${copyDate.pattern})(?:的)?($slots)?(?:一样|相同)?").matchEntire(s)?.let {
         val target = slot(it.groupValues[1])
-        return LogCommand(LogAction.COPY, today.minusDays(1).toEpochDay(), slot(it.groupValues[2]) ?: target, target = target)
+        val day = sourceDay(it.groupValues[2], today) ?: return LogCommand(LogAction.CLARIFY)
+        return LogCommand(LogAction.COPY, day, slot(it.groupValues[3]) ?: target, target = target)
     }
     val delete = Regex("^(删除|删掉|删了|移除)|(?:删除|删掉)$")
     val change = Regex("(?:改为|改成|调整为|改到|算作|算|挪到|移到)($slots|[0-9.]+(?:克|[gG]))$")

@@ -112,8 +112,6 @@ fun BlurBottomSheet(
     endAction: @Composable (() -> Unit)? = null,
     onSheetContentBackdropCreated: ((Backdrop?) -> Unit)? = null,
     skipEnterAnimation: Boolean = false,
-    resizeForIme: Boolean = true,
-    extendedTopBarBlur: Boolean = false,
     snapTopBarMaterialOnScroll: Boolean = false,
     content: @Composable () -> Unit,
 ) {
@@ -158,8 +156,6 @@ fun BlurBottomSheet(
             sheetOffsetDp = sheetOffsetDp,
             sheetMaxWidth = sheetMaxWidth,
             skipEnterAnimation = skipEnterAnimation,
-            resizeForIme = resizeForIme,
-            extendedTopBarBlur = extendedTopBarBlur,
             snapTopBarMaterialOnScroll = snapTopBarMaterialOnScroll,
             content = content,
         )
@@ -183,8 +179,6 @@ private fun BlurBottomSheetContent(
     endAction: @Composable (() -> Unit)? = null,
     sheetContentBackdropHolder: MutableState<Backdrop?>? = null,
     skipEnterAnimation: Boolean = false,
-    resizeForIme: Boolean = true,
-    extendedTopBarBlur: Boolean = false,
     snapTopBarMaterialOnScroll: Boolean = false,
     content: @Composable () -> Unit,
 ) {
@@ -269,7 +263,7 @@ private fun BlurBottomSheetContent(
                                 }
                             }
                         }
-                        .then(if (resizeForIme) Modifier.imePadding() else Modifier)
+                        .imePadding()
                         .clip(ContinuousRoundedRectangle(36.dp))
                         .then(
                             // Android 12+：RenderEffect 高斯模糊 + vibrancy；无 lens 折射
@@ -400,7 +394,7 @@ private fun BlurBottomSheetContent(
                             val sheetBackdropColor = if (isDark) Color(0xFF1E1E1E) else Color(0xFFF4F4F4)
                             val sheetContentBackdrop = rememberLayerBackdrop {
                                 drawRect(sheetBackdropColor)
-                                if (!snapTopBarMaterialOnScroll || extendedTopBarBlur || backdropAlpha.value > 0f) {
+                                if (!snapTopBarMaterialOnScroll || backdropAlpha.value > 0f) {
                                     drawContent()
                                 }
                             }
@@ -425,10 +419,10 @@ private fun BlurBottomSheetContent(
 
                             ProgressiveBlurTopBar(
                                 backdrop = sheetContentBackdrop,
-                                height = if (extendedTopBarBlur) 112.dp else 84.dp,
+                                height = 84.dp,
                                 tintColor = sheetBgColor,
                                 tintIntensity = 0f,
-                                blurAlpha = if (extendedTopBarBlur) 1f else backdropAlpha.value,
+                                blurAlpha = backdropAlpha.value,
                                 modifier = Modifier.zIndex(1f)
                             ) {
                                 Box(modifier = Modifier.fillMaxWidth().height(60.dp))

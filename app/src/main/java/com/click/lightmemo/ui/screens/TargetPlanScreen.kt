@@ -36,13 +36,10 @@ import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal enum class PlanPage(val title: String) {
-    ChatSetup("AI 制定计划"),
-    Chat("计划助手"),
     TrainingDates("选择训练日"),
     External("外部 AI"),
     ExportSetup("导出计划资料"),
@@ -75,6 +72,7 @@ internal fun DailyGoalsScreen(
     selected: Long,
     calendarRevision: Int,
     onSelect: (Long) -> Unit,
+    openAssistant: () -> Unit,
     onOpen: (PlanPage) -> Unit,
 ) {
     val settings by settingsVm.settings.collectAsState()
@@ -88,16 +86,13 @@ internal fun DailyGoalsScreen(
         saveable.SaveableStateProvider("advanced") {
             val busy by plan.busy.collectAsState()
             val message by plan.message.collectAsState()
-            val chat by plan.chat.collectAsState()
             val dates = remember { currentDateFlow() }
             val today by dates.collectAsState(LocalDate.now())
             key(calendarRevision) {
                 PlanPageContent(padding, scroll, rememberLazyListState(), message) {
                     TargetPlanOverview(
                         settings, today, selected, onSelect, busy, plan,
-                        openChat = {
-                            onOpen(if (chat != null && settings.isRecognitionConfigured) PlanPage.Chat else PlanPage.ChatSetup)
-                        },
+                        openAssistant = openAssistant,
                         openExternal = { onOpen(PlanPage.External) },
                         openEdit = { onOpen(PlanPage.EditDay) },
                     )
@@ -115,13 +110,11 @@ internal fun TargetPlanDetailsScreen(
     padding: PaddingValues,
     scroll: SharedScrollBehavior,
     selected: Long,
-    fromChat: Boolean,
     onOpen: (PlanPage) -> Unit,
     onBack: () -> Unit,
-    onChatReady: () -> Unit,
     onDayEdited: () -> Unit,
     onApplied: (Long) -> Unit,
-    showRange: Boolean = false,
+    fromAssistant: Boolean,
 ) {
     val busy by viewModel.busy.collectAsState()
     val message by viewModel.message.collectAsState()
@@ -130,32 +123,17 @@ internal fun TargetPlanDetailsScreen(
     val today by dates.collectAsState(LocalDate.now())
     val list = rememberLazyListState()
     when (page) {
-        PlanPage.Chat -> {
-            val state = chat
-            if (state == null) PlanPageContent(padding, scroll, list) {
-                PlanButton("开始新对话", { onOpen(PlanPage.ChatSetup) }, primary = true)
-            } else TargetPlanChatScreen(
-                state, padding, scroll, viewModel,
-                onNew = { onOpen(PlanPage.ChatSetup) },
-                onTrainingDays = { onOpen(PlanPage.TrainingDates) },
-                onPreview = { onOpen(PlanPage.Preview) },
-            )
-        }
         PlanPage.TrainingDates -> {
             val state = chat
             if (state == null) PlanPageContent(padding, scroll, list) {
                 PlanButton("返回计划对话", onBack)
-            } else TrainingDatesScreen(state, settings.colorPalette.toComposeColors(), padding, scroll, list, showRange) {
+            } else TrainingDatesScreen(state, settings.colorPalette.toComposeColors(), padding, scroll, list) {
                 viewModel.selectTrainingDays(it)
                 onBack()
             }
         }
         else -> PlanPageContent(padding, scroll, list, message = message) {
             when (page) {
-                PlanPage.ChatSetup -> PlanDataSetup(settings, today, busy, forChat = true,
-                    onExternal = { onOpen(PlanPage.External) }, onManual = { onOpen(PlanPage.EditDay) }) { range, _ ->
-                    viewModel.startChat(range, onChatReady)
-                }
                 PlanPage.External -> {
                     PlanCard {
                         Text("用自己的 AI 制定计划", style = MiuixTheme.textStyles.subtitle)
@@ -170,7 +148,7 @@ internal fun TargetPlanDetailsScreen(
                         PlanAction("粘贴 AI 计划", AppSymbols.Paste, { onOpen(PlanPage.Paste) })
                     }
                 }
-                PlanPage.ExportSetup -> PlanDataSetup(settings, today, busy, forChat = false) { range, include ->
+                PlanPage.ExportSetup -> PlanDataSetup(settings, today, busy) { range, include ->
                     viewModel.prepareExport(range, include) { onOpen(PlanPage.Export) }
                 }
                 PlanPage.Export -> {
@@ -190,11 +168,11 @@ internal fun TargetPlanDetailsScreen(
                         })
                 }
                 PlanPage.Preview -> {
-                    val draft = if (fromChat) chat?.draft else viewModel.importedDraft
+                    val draft = if (fromAssistant) chat?.draft else viewModel.importedDraft
                     if (draft == null) {
                         PlanButton("返回修改", onBack)
                     } else {
-                        TargetPlanPreview(settings, draft, today, busy, onBack, showRange) { overwrite, enable ->
+                        TargetPlanPreview(settings, draft, today, busy, onBack, fromAssistant) { overwrite, enable ->
                             viewModel.apply(draft, overwrite, enable) { onApplied(draft.days.minOf { it.epochDay }) }
                         }
                     }
@@ -207,7 +185,7 @@ internal fun TargetPlanDetailsScreen(
                     onRemove = { viewModel.removeDay(selected, onDayEdited) },
                     onSave = { viewModel.saveDay(it, onDayEdited) },
                 )
-                PlanPage.Chat, PlanPage.TrainingDates -> Unit
+                PlanPage.TrainingDates -> Unit
             }
         }
     }
@@ -221,7 +199,7 @@ private fun TargetPlanOverview(
     onSelect: (Long) -> Unit,
     busy: Boolean,
     viewModel: TargetPlanViewModel,
-    openChat: () -> Unit,
+    openAssistant: () -> Unit,
     openExternal: () -> Unit,
     openEdit: () -> Unit,
 ) {
@@ -232,14 +210,6 @@ private fun TargetPlanOverview(
     val activation = schedule.activationForDate(now)
     val next = remember(schedule.days, now) { schedule.days.keys.filter { it >= now }.minOrNull() }
     val latest = remember(schedule.days) { schedule.days.keys.maxOrNull() }
-    val status = when {
-        schedule.days.isEmpty() -> null
-        activation == null -> "计划未启用"
-        latest != null && latest < now -> "已到期 · ${LocalDate.ofEpochDay(latest).shortDate()}"
-        activation.value == false -> "已暂停 · ${LocalDate.ofEpochDay(activation.key).shortDate()}起"
-        schedule.activeDay(now) != null -> "已启用 · ${LocalDate.ofEpochDay(activation.key).shortDate()}起"
-        else -> "已启用 · 下次 ${LocalDate.ofEpochDay(requireNotNull(next)).shortDate()}"
-    }
     TargetCalendar(
         initial = LocalDate.ofEpochDay(selected), selected = selected,
         marks = remember(schedule.days, settings.colorPalette) {
@@ -271,21 +241,43 @@ private fun TargetPlanOverview(
         }
         DailyTargetFields(settings.targetsForDate(selected))
     }
-    if (status != null) PlanCard {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(status, modifier = Modifier.weight(1f), style = MiuixTheme.textStyles.body2)
+    if (latest != null) PlanCard {
+        val running = activation?.value == true && next != null
+        val (title, detail) = when {
+            next == null -> "计划已到期" to "最后安排在 ${LocalDate.ofEpochDay(latest).shortDate()}"
+            activation == null -> "计划未启用" to "启用后从${if (next == now) "今天" else LocalDate.ofEpochDay(next).shortDate()}开始执行"
+            !activation.value -> "计划已暂停" to "自 ${LocalDate.ofEpochDay(activation.key).shortDate()} 起沿用一般目标"
+            next == now -> "计划执行中" to "今天按进阶目标执行"
+            else -> "计划已启用" to "下次安排在 ${LocalDate.ofEpochDay(next).shortDate()}"
+        }
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    title,
+                    style = MiuixTheme.textStyles.subtitle,
+                    color = MiuixTheme.colorScheme.onSurface,
+                )
+                PlanNote(detail)
+            }
             if (next != null) {
-                val action = when (activation?.value) {
-                    true -> "暂停计划"
-                    false -> "继续计划"
-                    null -> "启用计划"
-                }
-                TextButton(text = action, onClick = { viewModel.setEnabled(activation?.value != true) },
-                    enabled = !busy)
+                PlanIconButton(
+                    icon = if (running) AppSymbols.Pause else AppSymbols.Play,
+                    label = when (activation?.value) {
+                        true -> "暂停计划"
+                        false -> "继续计划"
+                        null -> "启用计划"
+                    },
+                    onClick = { viewModel.setEnabled(!running) },
+                    enabled = !busy,
+                )
             }
         }
     }
-    PlanButton("AI 制定计划", openChat, primary = true, enabled = !busy)
+    PlanButton("AI 制定计划", openAssistant, primary = true, enabled = !busy)
     PlanActionGroup { PlanAction("使用外部 AI", AppSymbols.File, openExternal, enabled = !busy) }
 }
 

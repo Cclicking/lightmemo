@@ -11,6 +11,21 @@ class AssistantLogCommandsTest {
     private val rice = FoodLog(1, "米饭", MealType.LUNCH, 100.0, Nutrition(116.0), dateEpochDay = day)
     private fun command(text: String) = requireNotNull(logCommand(text, today))
 
+    @Test fun copiesOnlyTheRequestedSnackAndAcceptsDateCorrection() {
+        val request = "今天加餐跟前天一样"
+        val copy = command(request)
+        val snack = rice.copy(dateEpochDay = day - 2, mealType = MealType.SNACK)
+        val milk = snack.copy(id = 2, name = "牛奶")
+        assertEquals(LogCommand(LogAction.COPY, day - 2, MealType.SNACK, target = MealType.SNACK), copy)
+        assertEquals(listOf(snack, milk), copy.matches(listOf(snack, milk, rice.copy(dateEpochDay = day - 2), snack.copy(dateEpochDay = day - 1))))
+        assertEquals(copy, command("今天加餐跟26号一样"))
+        assertEquals(copy, retryMealCopy("26号", "今天加餐跟昨天一样", today))
+        assertNull(retryMealCopy("26号", "昨天吃了什么", today))
+        assertEquals(day - 1, retryMealCopy("昨天", request, today)?.day)
+        assertEquals(LocalDate.of(2025,12,31).toEpochDay(), retryMealCopy("31号", request, LocalDate.of(2026,1,1))?.day)
+        assertEquals(LogAction.CLARIFY, command("今天加餐跟32号一样").action)
+    }
+
     @Test fun editsScaleAndKeepReviewSeparate() {
         val edit = command("把刚才记录的米饭改成150克")
         assertEquals(listOf(rice), edit.matches(listOf(rice)))

@@ -35,10 +35,7 @@ import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private data class PendingLogChange(val text: String, val before: List<FoodLog>, val after: List<FoodLog>, val undo: Boolean) {
-    val description get() = (if (undo && after.isNotEmpty()) "恢复" else "删除") +
-        after.ifEmpty { before }.joinToString("、") { "${LocalDate.ofEpochDay(it.dateEpochDay)} ${it.mealType.label} ${it.name} ${it.grams} 克" }
-}
+private data class PendingLogChange(val text: String, val before: List<FoodLog>, val after: List<FoodLog>, val undo: Boolean)
 
 @Composable
 internal fun AssistantScreen(
@@ -132,6 +129,10 @@ internal fun AssistantScreen(
                 val logs = thread.findLogs(command)
                 val copy = command.action == LogAction.COPY
                 when {
+                    copy && logs.isEmpty() -> {
+                        val date = LocalDate.ofEpochDay(command.day)
+                        thread.localReply(text, "没查到${date.monthValue}月${date.dayOfMonth}日的${command.meal?.label}记录。可以回复其他日期，例如“昨天”。")
+                    }
                     logs.isEmpty() -> thread.localReply(text, "没有找到这条饮食记录，请核对日期、餐次和食物名称。")
                     logs.size > 1 && !copy && (command.name.isNotEmpty() || command.grams != null) -> {
                         val matches = LogChoice(command, logs)
@@ -171,7 +172,12 @@ internal fun AssistantScreen(
                 thread.localReply(command, "已取消，饮食记录未变更。")
                 return
             }
-            val action = selection?.resolve(command) ?: logCommand(command, LocalDate.now(), thread.turns.lastOrNull()?.card?.query)
+            val today = LocalDate.now()
+            val previousRequest = if (thread.turns.lastOrNull()?.reply != null)
+                thread.turns.getOrNull(thread.turns.size - 2)?.request else null
+            val action = selection?.resolve(command)
+                ?: retryMealCopy(command, previousRequest, today)
+                ?: logCommand(command, today, thread.turns.lastOrNull()?.card?.query)
             when {
                 dish != null && Regex("^(就这个|就它|记录这个|帮我记上|记上|确认记录|记录)([，,]?(帮我)?(记上|记录|记一下))?[。！!]?$").matches(command) -> {
                     recordDish(thread.turns.lastIndex)
@@ -217,7 +223,7 @@ internal fun AssistantScreen(
 
     val change = pending
     AssistantConfirm(change != null, if (change?.undo == true) "撤销上次操作？" else "删除饮食记录？",
-        change?.description.orEmpty(), if (change?.undo == true) "撤销" else "删除", { pending = null }) {
+        if (change?.undo == true) "撤销" else "删除", { pending = null }) {
         if (change != null && !thread.loading) {
             pending = null
             thread.loading = true

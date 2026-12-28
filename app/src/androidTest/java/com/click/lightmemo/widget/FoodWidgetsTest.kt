@@ -107,6 +107,7 @@ class FoodWidgetsTest {
         fun expectedBitmap(action: WidgetAction, today: LocalDate): Bitmap = when (action) {
             WidgetAction.CAMERA -> QuickWidgetIcons.bitmap(context, R.drawable.ic_shortcut_camera_glyph)
             WidgetAction.GALLERY -> QuickWidgetIcons.bitmap(context, R.drawable.ic_shortcut_gallery_glyph)
+            WidgetAction.ASSISTANT -> QuickWidgetIcons.bitmap(AppIcons.assistant)
             WidgetAction.MANUAL -> QuickWidgetIcons.bitmap(context, R.drawable.ic_shortcut_text_glyph)
             WidgetAction.TODAY -> QuickWidgetIcons.bitmap(AppIcons.today(today.dayOfMonth))
             WidgetAction.STATS -> QuickWidgetIcons.bitmap(AppIcons.stats)

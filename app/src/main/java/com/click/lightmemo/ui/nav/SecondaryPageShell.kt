@@ -41,7 +41,6 @@ fun SecondaryPageShell(
     onBack: () -> Unit,
     endAction: @Composable ((backdrop: Backdrop, backdropAlpha: Float, shadowAlpha: Float) -> Unit)? = null,
     headerBlurOverhang: Dp = Dp.Unspecified,
-    alwaysShowHeaderBlur: Boolean = false,
     headerBelowTitle: @Composable ((SharedScrollBehavior) -> Unit)? = null,
     content: @Composable (padding: PaddingValues, scrollBehavior: SharedScrollBehavior) -> Unit,
 ) {
@@ -60,7 +59,7 @@ fun SecondaryPageShell(
             val collapseAlpha = if (blurWholeHeader) scrollBehavior.state.collapsedFraction else 0f
             ProgressiveBlurTopBar(
                 backdrop = liquidGlassBackdrop,
-                blurAlpha = if (alwaysShowHeaderBlur) 1f else maxOf(topBarBlurAlpha, collapseAlpha),
+                blurAlpha = maxOf(topBarBlurAlpha, collapseAlpha),
                 tintIntensity = if (blurWholeHeader) 0.4f else 0.2f,
                 bottomOverhang = headerBlurOverhang,
             ) {

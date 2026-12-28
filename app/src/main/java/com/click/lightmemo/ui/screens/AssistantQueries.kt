@@ -46,7 +46,7 @@ internal data class QueryCard(
 private val calendarDay = """(?:\d{4}[年/-])?\d{1,2}[月/-]\d{1,2}[日号]?"""
 private val dateToken = Regex("""(?:(\d{4})[年/-])?(\d{1,2})[月/-](\d{1,2})[日号]?""")
 private val periodWords = Regex(
-    """$calendarDay(?:(?:到|至|~|～)($calendarDay|\d{1,2}[日号]))?|今天|今日|昨天|昨日|前天|本周|这周|上周|上星期|本星期|这星期|本月|这个月|上个月|上月|(?:最近|近|过去|这)([0-9]+|[一二两三四五六七八九十]+)个?(天|日|周|星期|月)"""
+    """$calendarDay(?:(?:到|至|~|～)($calendarDay|\d{1,2}[日号]))?|今天|今日|昨天|昨日|前天|本周|这周|上周|上星期|本星期|这星期|本月|这个月|上个月|上月|(?:最近|近期|近|过去|这)([0-9]+|[一二两三四五六七八九十]+)个?(天|日|周|星期|月)|最近|近期|这几天"""
 )
 private val mealWords = Regex("早[餐饭]|早上|午[餐饭]|中午|晚[餐饭]|晚上|加餐")
 private val change = Regex("""那?(?:请)?(?:帮我)?(?:换成|改成|改为|换为|调整为|调整到|切换到|切换成|看看|看下|看一下|查一下|只看|看|查|统计|全部|所有)?(?:的)?(?:数据|统计|情况)?[呢啊吧吗？?。，,]*""")
@@ -88,6 +88,7 @@ private fun queryDates(match: MatchResult, today: LocalDate): Pair<LocalDate, Lo
     val (from, to) = when (match.value) {
         "今天", "今日" -> today to today
         "昨天", "昨日" -> today.minusDays(1) to today.minusDays(1)
+        "最近", "近期", "这几天" -> today.minusDays(6) to today
         "前天" -> today.minusDays(2) to today.minusDays(2)
         "上周", "上星期" -> monday.minusWeeks(1) to monday.minusDays(1)
         "本周", "这周", "本星期", "这星期" -> monday to monday.plusDays(6)
@@ -237,7 +238,7 @@ internal fun assistantQuery(
             if (previous.metric != null || previous.kind == QueryKind.STATS) QueryKind.STATS else QueryKind.HISTORY
         follow && previous.kind in reportKinds -> QueryKind.STATS
         follow && previous.kind != QueryKind.DISH -> previous.kind
-        dates != null && filterOnly && (previous != null || match?.groups?.get(2) != null || meal != null) -> QueryKind.STATS
+        dates != null && filterOnly && (previous != null || match?.groups?.get(2) != null || match?.value in listOf("最近", "近期", "这几天") || meal != null) -> QueryKind.STATS
         Regex("吃什么|吃点啥|吃啥|吃点什么|推荐.*(吃|菜|餐|饭|食物)").containsMatchIn(rest) ||
             previous?.kind == QueryKind.DISH && (swap.containsMatchIn(rest) || follow && meal != null) -> QueryKind.DISH
         else -> return null

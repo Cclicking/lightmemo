@@ -1,0 +1,11 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="48" android:viewportHeight="48">
+    <path android:fillColor="@color/shortcut_background"
+        android:pathData="M24,0 A24,24 0,1 1,24,48 A24,24 0,1 1,24,0 Z" />
+    <!-- MiuixIcons.Symbol.Messages, MIUIX 0.9.5-rc06 (Apache-2.0), 1330 x 1330 viewport. -->
+    <group android:translateX="10.4" android:translateY="10.4"
+        android:scaleX="0.020451128" android:scaleY="0.020451128">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M442.0,1002.0 Q450.0,1005.0,453.0,1011.5 Q456.0,1018.0,454.0,1026.0 L420.0,1140.0 Q419.0,1143.0,420.5,1146.5 Q422.0,1150.0,425.0,1151.5 Q428.0,1153.0,431.0,1152.0 L539.0,1121.0 Q588.0,1107.0,637.5,1093.0 Q687.0,1079.0,731.0,1065.0 Q744.0,1062.0,756.0,1058.0 Q834.0,1035.0,880.0,1017.5 Q926.0,1000.0,982.0,966.0 Q1076.0,908.0,1133.5,822.0 Q1191.0,736.0,1191.0,609.0 Q1191.0,487.0,1119.5,387.5 Q1048.0,288.0,927.0,231.5 Q806.0,175.0,665.0,175.0 Q532.0,175.0,410.5,229.0 Q289.0,283.0,213.5,382.0 Q138.0,481.0,138.0,609.0 Q138.0,699.0,179.5,778.0 Q221.0,857.0,291.0,915.0 Q323.0,942.0,361.5,964.0 Q400.0,986.0,442.0,1002.0 Z" />
+    </group>
+</vector>

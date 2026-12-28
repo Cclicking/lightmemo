@@ -49,6 +49,8 @@ class AssistantTest {
     @Test fun mealCardOnlySeparatesExplicitQuantities() {
         assertEquals(listOf("鸡蛋" to "2 个", "牛奶" to "250 毫升", "无糖咖啡" to null),
             mealRows("鸡蛋 2 个、牛奶 250 毫升、无糖咖啡"))
+        assertEquals(listOf("包子一个" to "约80克", "寿司一个" to "约20克"),
+            mealRows("包子一个，约80克、寿司一个，约20克。"))
         val combined = "沙拉（鸡肉、蔬菜）"
         assertEquals(listOf(combined to null, "牛奶" to "250ml"), mealRows("$combined、牛奶250ml"))
     }

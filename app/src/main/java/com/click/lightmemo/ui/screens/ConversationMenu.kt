@@ -9,6 +9,12 @@ import androidx.compose.ui.graphics.Color
 import com.click.lightmemo.ui.basic.LiquidTopBarButton
 import com.click.lightmemo.ui.utils.isAppDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.window.Dialog
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.*
@@ -82,8 +88,26 @@ internal fun BoxScope.ConversationPopup(
     BackHandler(enabled = menu.expanded) { menu.expanded = false }
     val recent = thread.recent
     var confirm by remember(thread.id) { mutableStateOf(false) }
-    AssistantConfirm(confirm, "清空对话记录？", "将删除全部 ${recent.size} 条助手对话，无法恢复。已保存的饮食记录和计划会保留。", "清空",
-        { confirm = false }, { confirm = false; thread.clearHistory(plan) })
+    // Keep the confirmation in its own window while the glass popup closes.
+    if (confirm) {
+        Dialog(onDismissRequest = { confirm = false }) {
+            Column(
+                Modifier.fillMaxWidth().background(MiuixTheme.colorScheme.surface, RoundedCornerShape(28.dp))
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Text("清空对话记录？", style = MiuixTheme.textStyles.title3)
+                ConfirmationSummary("将删除全部 ${recent.size} 条助手对话，无法恢复。\n已保存的饮食记录和计划会保留。")
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(onClick = { confirm = false }, modifier = Modifier.weight(1f)) { Text("取消") }
+                    Button(onClick = {
+                        confirm = false
+                        thread.clearHistory(plan)
+                    }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(color = Color(0xFFC23934))) { Text("清空", color = Color.White) }
+                }
+            }
+        }
+    }
     fun select(id: String?) {
         if (!menu.expanded) return
         menu.expanded = false
@@ -120,13 +144,27 @@ internal fun BoxScope.ConversationPopup(
 }
 
 @Composable
-internal fun AssistantConfirm(show: Boolean, title: String, summary: String, action: String,
+private fun ConfirmationSummary(summary: String) {
+    val colors = MiuixTheme.colorScheme
+    Column(Modifier.fillMaxWidth().heightIn(max = 260.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        summary.lines().forEachIndexed { i, line ->
+            Text(line, fontSize = if (i == 0) 15.sp else 14.sp,
+                color = if (i == 0) colors.onSurface else colors.onSurfaceVariantSummary,
+                modifier = Modifier.fillMaxWidth().background(colors.onSurface.copy(alpha = .05f), RoundedCornerShape(14.dp)).padding(12.dp))
+        }
+    }
+}
+
+@Composable
+internal fun AssistantConfirm(show: Boolean, title: String, action: String,
     dismiss: () -> Unit, accept: () -> Unit) {
-    AnimatedOverlayDialog(show = show, title = title, summary = summary, onDismissRequest = dismiss) {
+    AnimatedOverlayDialog(show = show, title = title, onDismissRequest = dismiss) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(onClick = dismiss, modifier = Modifier.weight(1f)) { Text("取消") }
             Button(onClick = accept, modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.buttonColorsPrimary()) { Text(action) }
+                colors = if (action == "删除") ButtonDefaults.buttonColors(color = Color(0xFFC23934))
+                    else ButtonDefaults.buttonColorsPrimary()) { Text(action, color = Color.White) }
         }
     }
 }

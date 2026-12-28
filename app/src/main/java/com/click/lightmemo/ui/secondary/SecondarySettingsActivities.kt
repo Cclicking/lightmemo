@@ -78,7 +78,6 @@ abstract class SecondarySettingsActivity : ComponentActivity() {
     protected abstract val pageTitle: String
     protected open val hasPageEndAction: Boolean = false
     protected open val headerBlurOverhang: Dp = Dp.Unspecified
-    protected open val alwaysShowHeaderBlur: Boolean = false
     protected open val hasPageHeader: Boolean = false
     protected open fun onPageBack() = finish()
 
@@ -148,7 +147,6 @@ abstract class SecondarySettingsActivity : ComponentActivity() {
                             title = pageTitle,
                             onBack = ::onPageBack,
                             headerBlurOverhang = headerBlurOverhang,
-                            alwaysShowHeaderBlur = alwaysShowHeaderBlur,
                             headerBelowTitle = if (hasPageHeader) { scroll -> PageHeader(scroll) } else null,
                             endAction = if (hasPageEndAction) {
                                 { backdrop, backdropAlpha, shadowAlpha ->

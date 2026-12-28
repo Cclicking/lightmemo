@@ -33,7 +33,6 @@ import com.click.lightmemo.MainActivity
 import com.click.lightmemo.data.ApiPreset
 import com.click.lightmemo.data.AppSettings
 import com.click.lightmemo.network.FoodRecognitionClient
-import com.click.lightmemo.ui.basic.rememberSharedScrollBehavior
 import com.click.lightmemo.ui.screens.AssistantScreen
 import com.click.lightmemo.ui.screens.AssistantThread
 import com.click.lightmemo.ui.screens.AssistantQuery
@@ -51,15 +50,11 @@ import okio.Pipe
 import okio.buffer
 import com.click.lightmemo.data.PlannedTargetDay
 import com.click.lightmemo.data.TargetPlanSchedule
-import com.click.lightmemo.network.FoodChatMessage
-import com.click.lightmemo.network.FoodChatQuestion
 import com.click.lightmemo.ui.screens.ChatBubble
 import com.click.lightmemo.ui.screens.AssistantChatInput
-import com.click.lightmemo.ui.screens.FoodChatContent
 import com.click.lightmemo.ui.secondary.CalorieTargetActivity
 import com.click.lightmemo.ui.secondary.TargetPlanActivity
 import com.click.lightmemo.ui.theme.FoodTheme
-import com.click.lightmemo.viewmodel.AddFoodUiState
 import java.time.LocalDate
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -366,6 +361,37 @@ class TargetPlanActivityTest {
     }
 
     @Test fun conversationPopupKeepsNewChatAboveThreeScrollableRows() {
+        withConversationPopup {
+            val header = requireNotNull(clickable(waitForText("新对话"))).bounds()
+            val list = waitFor("最近对话列表") {
+                generateSequence(waitForText("最近对话2")) { it.parent }.firstOrNull { it.isScrollable }
+            }
+            assertFalse(nodes(automation.rootInActiveWindow).any { it.isVisibleToUser && it.matches("最近对话4") })
+            assertTrue(list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))
+            waitForText("最近对话5")
+            automation.waitForIdle(300, 3000)
+            val afterScroll = requireNotNull(clickable(waitForText("新对话"))).bounds()
+            // The spring can still be rounding the panel width by a pixel.
+            assertEquals(header.top, afterScroll.top)
+            assertEquals(header.bottom, afterScroll.bottom)
+            assertTrue(kotlin.math.abs(header.left - afterScroll.left) <= 1)
+            goBack()
+            waitForText("对话菜单")
+        }
+    }
+
+    @Test fun clearHistoryConfirmationSurvivesPopupDismissal() {
+        withConversationPopup {
+            click("清空记录")
+            waitForText("清空对话记录？")
+            automation.waitForIdle(300, 3000)
+            waitForText("清空")
+            click("取消")
+            waitForText("对话菜单")
+        }
+    }
+
+    private fun withConversationPopup(checkPopup: () -> Unit) {
         val app = instrumentation.targetContext.applicationContext as FoodApp
         val activity = instrumentation.startActivitySync(Intent(app, CalorieTargetActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as CalorieTargetActivity
@@ -392,21 +418,7 @@ class TargetPlanActivityTest {
             }
             waitForText("最近对话3")
             automation.waitForIdle(300, 3000)
-            val header = requireNotNull(clickable(waitForText("新对话"))).bounds()
-            val list = waitFor("最近对话列表") {
-                generateSequence(waitForText("最近对话2")) { it.parent }.firstOrNull { it.isScrollable }
-            }
-            assertFalse(nodes(automation.rootInActiveWindow).any { it.isVisibleToUser && it.matches("最近对话4") })
-            assertTrue(list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))
-            waitForText("最近对话5")
-            automation.waitForIdle(300, 3000)
-            val afterScroll = requireNotNull(clickable(waitForText("新对话"))).bounds()
-            // The spring can still be rounding the panel width by a pixel.
-            assertEquals(header.top, afterScroll.top)
-            assertEquals(header.bottom, afterScroll.bottom)
-            assertTrue(kotlin.math.abs(header.left - afterScroll.left) <= 1)
-            goBack()
-            waitForText("对话菜单")
+            checkPopup()
         } finally {
             instrumentation.runOnMainSync { activity.finish() }
         }
@@ -428,15 +440,15 @@ class TargetPlanActivityTest {
             tap(waitForText("助手").bounds())
             waitForGreeting()
             sendCommand("本周饮食周报")
-            waitForText("每日摄入")
+            check(!waitForText("饮食周报").isClickable)
             sendCommand("上一周")
-            sendCommand("午餐对比")
-            waitForText("餐次明细")
+            sendCommand("对比午餐")
+            check(!waitForText("午餐对比").isClickable)
             sendCommand("对比前7天")
             sendCommand("本周计划执行")
-            waitForText("计划执行")
+            check(!waitForText("计划执行").isClickable)
             sendCommand("今天营养缺口")
-            waitForText("营养缺口")
+            check(!waitForText("营养缺口").isClickable)
         } finally {
             instrumentation.runOnMainSync { activity.finishAndRemoveTask() }
         }
@@ -653,45 +665,6 @@ class TargetPlanActivityTest {
         }
     }
 
-    @Test fun foodRecognitionUsesTheSameConfirmIconForPortionOptions() {
-        val app = instrumentation.targetContext.applicationContext
-        val activity = instrumentation.startActivitySync(Intent(app, CalorieTargetActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as CalorieTargetActivity
-        val answer = AtomicReference<String>()
-        val question = FoodChatQuestion("米饭大约吃了多少？", listOf("半碗", "一碗"))
-        try {
-            instrumentation.runOnMainSync {
-                activity.setContent {
-                    FoodTheme {
-                        FoodChatContent(
-                            padding = PaddingValues(),
-                            state = AddFoodUiState(chatMessages = listOf(
-                                FoodChatMessage("吃了米饭", fromUser = true),
-                                FoodChatMessage("还需要确认份量。", fromUser = false, question = question),
-                            )),
-                            configured = true,
-                            onInputChange = {},
-                            onSend = {},
-                            onOption = { answer.set(it) },
-                            onSupplement = {},
-                            onRetry = {},
-                            onRecognize = {},
-                        )
-                    }
-                }
-            }
-            assertFalse(waitForText("确认选择").isEnabled)
-            waitForText("记不清，按常见份量估算")
-            waitForText("自行输入")
-            click("半碗")
-            assertNull(answer.get())
-            click("确认选择")
-            assertEquals("半碗", waitFor("已提交份量") { answer.get() })
-        } finally {
-            instrumentation.runOnMainSync { activity.finish() }
-        }
-    }
-
     @Test fun stopReplacesSendInTheComposerEvenWithNoInput() {
         val app = instrumentation.targetContext.applicationContext
         val activity = instrumentation.startActivitySync(Intent(app, CalorieTargetActivity::class.java)
@@ -753,9 +726,6 @@ class TargetPlanActivityTest {
             val planAction = planButton.bounds()
             val calendarWindow = planButton.windowId
             assertTrue(calendar.bottom < targets.top && targets.bottom < planAction.top)
-            click("AI 制定计划")
-            waitForText("未配置 AI")
-            assertFalse(nodes(automation.rootInActiveWindow).any { it.isVisibleToUser && it.text?.toString() == "进阶目标" })
             click("使用外部 AI")
             val intro = waitForText("用自己的 AI 制定计划")
             assertNotEquals(calendarWindow, intro.windowId)
@@ -866,50 +836,20 @@ class TargetPlanActivityTest {
         }
     }
 
-    @Test fun planChatRetainsInputAcrossNativeDetailPages(): Unit = runBlocking {
-        val app = instrumentation.targetContext.applicationContext as FoodApp
-        val repository = app.settingsRepository
-        val backup = repository.exportBackupJson()
-        val configured = JSONObject(backup.getJSONObject("settings").toString()).apply {
-            val presets = getJSONArray("apiPresets")
-            for (index in 0 until presets.length()) {
-                presets.getJSONObject(index).put("apiKey", "ui-test-placeholder")
-            }
-        }
-        repository.importBackupJson(configured, backup.getJSONArray("foodPresets"))
-        val root = instrumentation.startActivitySync(Intent(app, CalorieTargetActivity::class.java)
+    @Test fun advancedGoalsOpenHomeAssistant() {
+        val app = instrumentation.targetContext
+        val home = instrumentation.startActivitySync(Intent(app, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         try {
+            waitForText("助手")
+            instrumentation.runOnMainSync { home.startActivity(Intent(home, CalorieTargetActivity::class.java)) }
             click("进阶目标")
             val rootWindow = waitForText("进阶目标").windowId
             click("AI 制定计划")
-            val setupWindow = waitForText("进入计划对话").windowId
-            assertNotEquals(rootWindow, setupWindow)
-            click("进入计划对话")
-            val chatWindow = waitForText("新计划范围").windowId
-            assertNotEquals(setupWindow, chatWindow)
-            val restingComposer = waitFor("输入框") { editable() }.bounds()
-            val field = waitFor("输入框") { editable() }
-            assertTrue(field.performAction(AccessibilityNodeInfo.ACTION_CLICK))
-            waitFor("键盘弹出") {
-                editable()?.bounds()?.takeIf { imeVisible() && it.bottom < restingComposer.bottom }
-            }
-            goBack()
-            waitFor("输入框回到导航栏上方") {
-                editable()?.bounds()?.takeIf { !imeVisible() && it == restingComposer }
-            }
-            enterText("训练日想多吃一点")
-            click("新计划范围")
-            waitForText("进入计划对话")
-            goBack()
-            assertEquals(chatWindow, waitForText("训练日想多吃一点").windowId)
-            click("返回")
-            assertEquals(rootWindow, waitForText("进阶目标").windowId)
-            click("AI 制定计划")
-            waitForText("训练日想多吃一点")
+            assertNotEquals(rootWindow, waitForText("对话菜单").windowId)
+            waitForText("饮食助手")
         } finally {
-            instrumentation.runOnMainSync { root.finishAndRemoveTask() }
-            repository.importBackupJson(backup.getJSONObject("settings"), backup.getJSONArray("foodPresets"))
+            instrumentation.runOnMainSync { home.finishAndRemoveTask() }
         }
     }
 

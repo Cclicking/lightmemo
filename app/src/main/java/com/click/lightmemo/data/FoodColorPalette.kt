@@ -34,9 +34,9 @@ data class FoodColorPalette(
         val Multicolor = FoodColorPalette(
             calorie = 0xFF6CA7F2,
             overTarget = 0xFFF39A38,
-            protein = 0xFFF3A17C,
-            carbs = 0xFF2F7D2B,
-            fat = 0xFFFFB300,
+            protein = 0xFFFF5964,
+            carbs = 0xFF10B981,
+            fat = 0xFFFFA000,
             breakfast = 0xFFFFC857,
             lunch = 0xFF62C7A5,
             dinner = 0xFF6CA7F2,

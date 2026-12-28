@@ -26,6 +26,8 @@ internal object AppSymbols {
     val Import by lazy { MiuixIcons.Symbol.Import.toImageVector() }
     val Info by lazy { MiuixIcons.Symbol.Info.toImageVector() }
     val Link by lazy { MiuixIcons.Symbol.Link.toImageVector() }
+    val Pause by lazy { MiuixIcons.Symbol.Pause.toImageVector() }
+    val Play by lazy { MiuixIcons.Symbol.Play.toImageVector() }
     val Menu by lazy { MiuixIcons.Symbol.Menu.toImageVector() }
     val Messages by lazy { MiuixIcons.Symbol.Messages.toImageVector() }
     val Months by lazy { MiuixIcons.Symbol.Months.toImageVector() }

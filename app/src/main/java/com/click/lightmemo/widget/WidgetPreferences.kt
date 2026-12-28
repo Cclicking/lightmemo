@@ -4,6 +4,7 @@ import android.content.Context
 
 enum class WidgetAction(val title: String, val route: String) {
     TODAY("打开今日摄入", "today"), STATS("打开统计", "stats"),
+    ASSISTANT("打开饮食助手", "assistant"),
     RECOMMEND("打开饮食推荐", "recommend"), CAMERA("拍照识别", "camera"),
     GALLERY("从相册选择", "gallery"), MANUAL("文字录入", "manual"),
     SETTINGS("打开小组件设置", "settings"),

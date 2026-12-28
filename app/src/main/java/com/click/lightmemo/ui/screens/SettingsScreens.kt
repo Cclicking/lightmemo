@@ -842,7 +842,11 @@ private fun AppearanceMacroRing(
     color: Color,
     modifier: Modifier = Modifier,
 ) {
-    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         CircularProgressIndicator(
             progress = (value / target.toFloat()).coerceIn(0f, 1f),
             colors = ProgressIndicatorDefaults.progressIndicatorColors(foregroundColor = color),
