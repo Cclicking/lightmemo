@@ -760,7 +760,7 @@ fun FoodAppRoot() {
                             scrollBehavior = null,
                             listState = addList,
                             onDone = { showAdd = false },
-                            onAssistantSaved = thread::reviewSaved,
+                            onAssistantSaved = { thread.reviewSaved(it, appSettings, statsVm) },
                             palette = palette,
                             pendingAddAction = pendingShortcutAdd,
                             onPendingAddActionConsumed = { activity?.consumeShortcutAddAction() },

@@ -34,6 +34,11 @@ import kotlinx.serialization.json.Json
 internal data class Turn(
     val food: FoodChatMessage? = null, val plan: PlanChatMessage? = null,
     val request: String? = null, val card: QueryCard? = null, val reply: String? = null,
+    val comparison: CardIntent? = null,
+    val scope: String? = null,
+    val remaining: List<AssistantTask> = emptyList(),
+    val retryTask: AssistantTask? = null,
+    val simulation: Boolean = false,
 ) {
     val text get() = request ?: reply ?: card?.title ?: food?.text ?: requireNotNull(plan).text
     val user get() = request != null || food?.fromUser == true || plan?.fromUser == true
@@ -52,6 +57,10 @@ internal data class Conversation(
     val pendingDates: AssistantPlanDates? = null,
     val confirmedDates: AssistantPlanDates? = null,
     val draft: AssistantDraft? = null,
+    val afterMeal: String? = null,
+    val queued: List<AssistantTask> = emptyList(),
+    val checkpoint: List<AssistantTask> = emptyList(),
+    val mealDay: Long? = null,
 ) {
     val title get() = (turns.firstOrNull { it.user && it.text != "制定计划" } ?: turns.firstOrNull { it.user })
         ?.text?.take(50)?.replace(Regex("\\s+"), " ") ?: "饮食对话"
@@ -87,6 +96,8 @@ internal class AssistantThread(
     private var confirmedDates: AssistantPlanDates? = null
     private var restoredPlan = emptyList<PlanChatMessage>()
     private var meals = emptyList<FoodChatMessage>()
+    private var queued = emptyList<AssistantTask>()
+    private var mealDay: Long? = null
     private var planCount = 0
     private var lastPlan: PlanChatMessage? = null
     var summary by mutableStateOf("")
@@ -114,9 +125,10 @@ internal class AssistantThread(
         }
     }
 
-    private fun save() {
+    private fun save(checkpoint: List<AssistantTask> = emptyList()) {
         if (turns.isEmpty()) return
-        val record = Conversation(turns.toList(), meals.size, planCount, summary, ready, planning, pendingDates, confirmedDates, draft)
+        val record = Conversation(turns.toList(), meals.size, planCount, summary, ready, planning, pendingDates, confirmedDates, draft,
+            queued = queued, checkpoint = checkpoint, mealDay = mealDay)
         val savedId = id
         val target = file(savedId)
         getApplication<FoodApp>().appScope.launch(historyIo) {
@@ -176,6 +188,12 @@ internal class AssistantThread(
                 replacement = null
                 reviewKey = null
                 draft = record?.draft
+                queued = record?.afterMeal?.let { listOf(AssistantTask(it)) } ?: record?.queued.orEmpty()
+                mealDay = record?.mealDay
+                record?.checkpoint?.takeIf { it.isNotEmpty() }?.let { tasks ->
+                    turns.add(Turn(reply = "上次还有 ${tasks.size} 项任务未完成。说“继续任务”或“取消后续任务”。",
+                        retryTask = tasks.first(), remaining = tasks.drop(1)))
+                }
                 mealError = if (meals.lastOrNull()?.fromUser == true) "上次回复未完成" else null
                 plan.resetConversation()
                 confirmedDates = record?.confirmedDates ?: if (pendingDates == null) {
@@ -340,7 +358,7 @@ internal class AssistantThread(
         if (!ready || summary.isBlank() || input.isNotBlank() || loading || sendingMeal || replacement != null) return false
         val key = reviewKey ?: UUID.randomUUID().toString()
         val meal = draft?.meal ?: meals.statedMeal() ?: defaultMealType()
-        if (!food.openAssistantReview(key, summary, meal, draft?.reviewResult())) {
+        if (!food.openAssistantReview(key, summary, meal, draft?.reviewResult(), day = mealDay)) {
             warning = "请先完成当前食物录入，再确认本餐。"
             return false
         }
@@ -349,7 +367,7 @@ internal class AssistantThread(
         return true
     }
 
-    fun reviewSaved(key: String) {
+    fun reviewSaved(key: String, settings: AppSettings, stats: StatsViewModel) {
         if (key.startsWith("dish:$id:")) {
             val index = key.substringAfterLast(':').toIntOrNull() ?: return
             markRecorded(id, index)
@@ -371,10 +389,46 @@ internal class AssistantThread(
         replacement = null
         draft = null
         meals = emptyList()
+        mealDay = null
         summary = ""
         ready = false
         turns.add(Turn(reply = "本餐已保存。"))
-        save()
+        val tasks = queued
+        queued = emptyList()
+        save(tasks)
+        if (tasks.isNotEmpty()) runTasks(tasks, settings, stats, null)
+    }
+
+    private fun runTasks(tasks: List<AssistantTask>, settings: AppSettings, stats: StatsViewModel,
+                         previous: AssistantQuery?, display: String? = null) {
+        val task = tasks.first()
+        val tail = tasks.drop(1)
+        val today = LocalDate.now()
+        if (task.record) {
+            if (!settings.isRecognitionConfigured) {
+                turns.add(Turn(reply = "记餐需要先配置 AI，后续任务已暂停。"))
+                save()
+                return
+            }
+            beginMeal(task.text, settings, display, tail)
+            return
+        }
+        if (display != null) turns.add(Turn(request = display))
+        val scope = missingQuery(task.text, previous)
+        val comparison = comparisonAnswer(task.text, today, null)
+        val prompt = when {
+            scope != null -> queryPrompt(scope)
+            comparison != null -> comparisonPrompt(comparison, today)
+            else -> null
+        }
+        if (prompt != null) {
+            turns.add(prompt.copy(remaining = tail))
+            save()
+            return
+        }
+        val route = readRoute(task.text, today, previous, settings.isRecognitionConfigured, task.query)
+        query(task.text, settings, stats, today, route.known, route.context, null,
+            infer = route.infer, showRequest = false, remaining = tail)
     }
 
     fun undoDish(key: String?) {
@@ -413,18 +467,29 @@ internal class AssistantThread(
         value: String, settings: AppSettings, stats: StatsViewModel, today: LocalDate,
         known: AssistantQuery?, previous: AssistantQuery?, skip: String?, exclude: String? = skip,
         infer: Boolean = false, continueChat: (() -> Unit)? = null,
+        showRequest: Boolean = true,
+        remaining: List<AssistantTask> = emptyList(),
     ) {
         replacement = null
         val recent = turns.mapNotNull { it.card?.preset?.name }.takeLast(3)
+        val pending = turns.lastOrNull()?.comparison
         loading = true
         querying = true
-        turns.add(Turn(request = value))
+        if (showRequest) turns.add(Turn(request = value))
+        if (!showRequest || remaining.isNotEmpty()) save(listOf(AssistantTask(value, query = known)) + remaining)
         warning = null
         if (input.trim() == value) input = ""
         viewModelScope.launch {
+            var completed: AssistantQuery? = null
+            var skipped = false
+            var next = remaining
+            var current = AssistantTask(value, query = known)
             try {
-                val intent = if (infer) readCardIntent(ask(settings,
-                    cardInstructions(today, previous, ready && draft != null), value)) else null
+                val raw = if (infer) ask(settings,
+                    cardInstructions(today, previous, ready && draft != null, pending), value) else null
+                val intent = readCardIntent(raw)?.resolve(today, previous, pending)
+                val batch = if (intent == null) readBatch(raw, today) else null
+                if (batch != null) next = batch.drop(1).map { AssistantTask(value, query = it) } + remaining
                 if (known == null && intent?.kind == "CHAT" && continueChat != null) {
                     turns.removeAt(turns.lastIndex)
                     querying = false
@@ -432,7 +497,7 @@ internal class AssistantThread(
                     continueChat()
                     return@launch
                 }
-                if (known == null && intent?.kind == "SWAP") {
+                if (showRequest && known == null && intent?.kind == "SWAP") {
                     val item = draft?.items?.singleOrNull { it.food.name == intent.food && it.food.name in value }
                     val presets = getApplication<FoodApp>().settingsRepository.foodPresets.first()
                     val alternative = item?.let { replacements(it, presets + com.click.lightmemo.data.DefaultPresetFoods).firstOrNull() }
@@ -444,19 +509,39 @@ internal class AssistantThread(
                     save()
                     return@launch
                 }
-                val query = intent?.query(today) ?: known
+                val query = (batch?.first() ?: intent?.query(today) ?: known)?.dailyCard()
                 if (query == null) {
+                    val clarification = intent?.let { comparisonPrompt(it, today) }
                     val question = when {
                         intent?.kind == "COMPARE" -> "想对比哪两天的哪一餐？例如昨天和今天的晚餐。"
                         intent == null -> "暂时没能识别这个问题，请重试，或直接说“今天热量”“本周计划执行”。"
                         else -> "想查哪段时间的什么数据？例如“昨天全天热量”或“今天还差多少蛋白质”。"
                     }
-                    turns.add(Turn(reply = question))
+                    val failed = if (remaining.isEmpty()) Turn(reply = question)
+                        else Turn(reply = "「$value」未能识别。可以说“重试”“跳过”或“取消后续任务”。", retryTask = current)
+                    turns.add((clarification ?: failed).copy(remaining = remaining))
                     save()
                     return@launch
                 }
+                current = current.copy(query = query)
+                if (conditionalSnack(value)) {
+                    val day = today.toEpochDay()
+                    val gap = stats.queryCard(AssistantQuery(QueryKind.GAP, day, day), today, emptyList()).report
+                    val calories = gap?.consumed?.caloriesKcal
+                    val target = gap?.goals?.caloriesKcal
+                    if (calories == null || target == null || calories >= target) {
+                        turns.add(Turn(reply = if (calories == null || target == null) "今天的数据不足，已跳过加餐建议。"
+                            else "今天已达到热量目标，已跳过加餐建议。"))
+                        save(next)
+                        skipped = true
+                        return@launch
+                    }
+                }
+                val focus = if (query.kind == QueryKind.DISH && query.metric == null && previous?.kind == QueryKind.GAP)
+                    turns.asReversed().firstOrNull { it.card?.query == previous }?.card?.report?.priorityMacro() else null
+                val effective = if (focus == null) query else query.copy(metric = focus)
                 var card = withTimeoutOrNull(15_000) {
-                    withContext(Dispatchers.Default) { stats.queryCard(query, today, recent + listOfNotNull(exclude)) }
+                    withContext(Dispatchers.Default) { stats.queryCard(effective, today, recent + listOfNotNull(exclude)) }
                 } ?: error("Query timed out")
                 if (query.kind == QueryKind.ANALYSIS && settings.isRecognitionConfigured &&
                     card.lines.none { "暂无" in it }) {
@@ -470,15 +555,19 @@ internal class AssistantThread(
                 planning = false
                 pendingDates = null
                 turns.add(Turn(card = card))
-                save()
+                save(next)
+                completed = effective
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                turns.add(Turn(reply = "查询失败，请重试"))
+                turns.add(Turn(reply = if (next.isEmpty()) "查询失败，请重试"
+                    else "查询失败，可以说“重试”“跳过”或“取消后续任务”。", retryTask = current, remaining = next))
                 save()
             } finally {
                 querying = false
                 loading = false
+                if (isActive && (completed != null || skipped) && next.isNotEmpty())
+                    runTasks(next, settings, stats, completed ?: previous)
             }
         }
     }
@@ -508,8 +597,71 @@ internal class AssistantThread(
         if (stats != null && !option) {
             val today = LocalDate.now()
             val last = turns.lastOrNull()?.card
+            val prompt = turns.lastOrNull()
+            if (handlesSimulation(value)) {
+                simulate(value, stats, today)
+                return
+            }
+            val pendingComparison = prompt?.comparison
+            if ((pendingComparison != null || prompt?.scope != null || prompt?.retryTask != null || !prompt?.remaining.isNullOrEmpty()) &&
+                value in listOf("算了", "取消", "不用了", "取消后续任务")) {
+                localReply(value, "已取消本次请求。")
+                return
+            }
+            if (queued.isNotEmpty() && value in listOf("取消查询", "不用查了", "取消后续任务")) {
+                queued = emptyList()
+                localReply(value, "已取消后续任务，保留本餐草稿。")
+                return
+            }
             val lastReport = turns.asReversed().takeWhile { it.food == null && it.plan == null }
                 .firstOrNull { it.card != null }?.card
+            if (prompt != null && (value in listOf("重试", "重新查询", "继续任务") && prompt.retryTask != null ||
+                    value in listOf("跳过", "跳过这项") && prompt.remaining.isNotEmpty())) {
+                input = ""
+                val retry = if (value.startsWith("跳过")) emptyList() else listOfNotNull(prompt.retryTask)
+                runTasks(retry + prompt.remaining, settings, stats, lastReport?.query, value)
+                return
+            }
+            if (!planning && meals.lastOrNull()?.question == null) {
+                val filled = prompt?.scope?.let { fillQuery(it, value) }
+                val tasks = assistantTasks(value, today)
+                val scope = missingQuery(value, lastReport?.query)
+                if (prompt?.scope != null && filled == null && tasks.isEmpty() && scope == null && needsChoice(value)) {
+                    input = ""
+                    loading = true
+                    querying = true
+                    turns.add(Turn(request = value))
+                    viewModelScope.launch {
+                        val choice = try {
+                            if (settings.isRecognitionConfigured)
+                                ask(settings, choiceInstructions(prompt.scope), value)?.trim() else null
+                        } finally {
+                            loading = false
+                            querying = false
+                        }
+                        val question = choice?.let { fillQuery(prompt.scope, it) }
+                        if (question == null) {
+                            turns.add(prompt)
+                            save()
+                        } else runTasks(listOf(AssistantTask(question)) + prompt.remaining, settings, stats, null)
+                    }
+                    return
+                }
+                if (filled != null || tasks.isNotEmpty() || scope != null) {
+                    input = ""
+                    val work = when {
+                        filled != null -> listOf(AssistantTask(filled)) + prompt.remaining
+                        tasks.isNotEmpty() -> tasks
+                        else -> listOf(AssistantTask(value))
+                    }
+                    if (work.any { it.record } && (queued.isNotEmpty() || !settings.isRecognitionConfigured)) {
+                        localReply(value, if (queued.isNotEmpty()) "请先保存本餐或取消后续任务。" else "记餐需要先配置 AI。")
+                        return
+                    }
+                    runTasks(work, settings, stats, if (filled == null) lastReport?.query else null, value)
+                    return
+                }
+            }
             val report = lastReport?.report
             if (report != null && lastReport.query.kind == QueryKind.GAP && value in listOf("怎么补", "看看怎么补", "怎么补？", "查看明细", "营养明细")) {
                 val total = report.consumed
@@ -528,22 +680,33 @@ internal class AssistantThread(
                 localReply(value, lines.joinToString("\n").ifBlank { "暂无明细" })
                 return
             }
-            val parsed = if (value == "换一个" && skip != null) last?.query?.takeIf { it.kind == QueryKind.DISH }
+            val comparison = if (!planning && meals.lastOrNull()?.question == null)
+                comparisonAnswer(value, today, pendingComparison) else null
+            if (comparison != null && (pendingComparison != null || lastReport?.query?.meal == null)) {
+                comparisonPrompt(comparison, today)?.let {
+                    input = ""
+                    turns.addAll(listOf(Turn(request = value), it.copy(remaining = prompt?.remaining.orEmpty())))
+                    save()
+                    return
+                }
+            }
+            val resolved = comparison?.query(today) ?: if (value == "换一个" && skip != null) last?.query?.takeIf { it.kind == QueryKind.DISH }
                     ?.copy(start = today.toEpochDay(), end = today.toEpochDay()) ?: assistantQuery("吃什么", today)
-                else assistantQuery(value, today, lastReport?.query)
-            val known = parsed?.takeUnless {
+                else null
+            val route = readRoute(value, today, lastReport?.query, settings.isRecognitionConfigured, resolved)
+            val known = route.known?.takeUnless {
                 planning && it.kind != QueryKind.EXECUTION && it.kind != QueryKind.COMPARE && changesPlanPeriod(value)
             }
-            val previous = lastReport?.query
-            val infer = settings.isRecognitionConfigured && !planning && pendingDates == null &&
-                meals.lastOrNull()?.question == null && needsCardIntent(value, known)
+            val previous = route.context
+            val infer = route.infer && !planning && pendingDates == null && meals.lastOrNull()?.question == null
             if (known != null || infer) {
                 query(value, settings, stats, today, known, previous,
                     skip ?: last?.preset?.name?.takeIf { "换" in value && !last.recorded },
-                    infer = infer, continueChat = { send(value, settings, plan) })
+                    infer = infer, continueChat = { send(value, settings, plan) },
+                    remaining = if (comparison != null || pendingComparison != null && infer) prompt?.remaining.orEmpty() else emptyList())
                 return
             }
-            if (needsQueryClarification(value, last?.query)) {
+            if (needsQueryClarification(value, previous)) {
                 localReply(value, if (last?.preset != null) "可以说“换一个”或“推荐晚餐”"
                     else "请说明想查的时间或指标，例如“近三天”“上周晚餐”或“蛋白质呢”")
                 return
@@ -574,8 +737,7 @@ internal class AssistantThread(
         val today = LocalDate.now()
         if (!planning) {
             pendingDates = null
-            appendMeal(FoodChatMessage(value, true))
-            retryMeal(settings)
+            beginMeal(value, settings)
         } else if (current != null) {
             val changingDates = changesPlanPeriod(value)
             val dates = if (changingDates) assistantPlanDates(value, today, confirmedDates) else null
@@ -608,9 +770,53 @@ internal class AssistantThread(
         if (input.trim() == value) input = ""
     }
 
-    private fun appendMeal(message: FoodChatMessage, complete: Boolean = false) {
+    private fun beginMeal(value: String, settings: AppSettings, display: String? = null, tail: List<AssistantTask>? = null) {
+        val day = mealDate(value, LocalDate.now(), mealDay)
+        if (day == null) {
+            localReply(display ?: value, "请指定一个有效的记餐日期，不能晚于今天。")
+            return
+        }
+        mealDay = day
+        if (tail != null) queued = tail
+        appendMeal(FoodChatMessage(expandMealTimes(value), true), display = display ?: value)
+        retryMeal(settings)
+    }
+
+    fun handlesSimulation(value: String): Boolean = isSimulation(value) ||
+        turns.lastOrNull()?.simulation == true && !Regex("^(帮我|请)?(记|补记|查|删除|制定)|吃了|喝了").containsMatchIn(value)
+
+    private fun simulate(value: String, stats: StatsViewModel, today: LocalDate) {
+        if (value in listOf("取消", "算了", "不用了")) {
+            localReply(value, "已取消试算。")
+            return
+        }
+        input = ""
+        turns.add(Turn(request = value))
+        loading = true
+        querying = true
+        viewModelScope.launch {
+            try {
+                val result = withContext(Dispatchers.Default) { stats.simulate(value, today) }
+                turns.add(Turn(reply = result ?: "仅试算，不会保存。请用预设食物名和明确份量，例如“鸡蛋 100 克和米饭 150 克”。",
+                    simulation = result == null))
+                save()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                turns.add(Turn(reply = "试算失败，未更改饮食记录。"))
+                save()
+            } finally {
+                loading = false
+                querying = false
+            }
+        }
+    }
+
+    private fun appendMeal(message: FoodChatMessage, complete: Boolean = false, display: String? = null) {
         meals = meals + message
-        turns.add(Turn(food = message))
+        // Keep the full exchange visible without feeding queued queries back into food recognition.
+        turns.add(Turn(food = message, request = display?.takeIf { message.fromUser },
+            reply = display?.takeUnless { message.fromUser }))
         replacement = null
         reviewKey = null
         ready = complete
@@ -624,6 +830,7 @@ internal class AssistantThread(
     fun retryMeal(settings: AppSettings) {
         if (sendingMeal || loading || meals.lastOrNull()?.fromUser != true) return
         sendingMeal = true
+        warning = null
         mealError = null
         mealPreview.value = ""
         mealJob = viewModelScope.launch {
@@ -640,7 +847,10 @@ internal class AssistantThread(
                         draft?.meal ?: meals.statedMeal() ?: defaultMealType())
                 } else null
                 val reply = FoodChatMessage(result.reply.replaceFirst(Regex("^已记录"), "已整理"), false, result.question)
-                appendMeal(reply, complete = result.ready)
+                val display = queued.takeIf { result.ready && it.isNotEmpty() }?.let { tasks ->
+                    "${reply.text}\n确认保存后，我会继续处理「${tasks.joinToString("、") { it.text }}」。说“取消后续任务”可跳过。"
+                }
+                appendMeal(reply, complete = result.ready, display = display)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {

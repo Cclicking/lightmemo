@@ -165,6 +165,17 @@ internal fun AssistantScreen(
         follow = true
         val command = text.trim()
         if (!option) {
+            if (thread.handlesSimulation(command)) {
+                thread.send(command, settings, plan, stats = stats)
+                dismissInput()
+                return
+            }
+            if (thread.mealError != null && command in listOf("确认记录", "生成记录", "详细录入")) {
+                thread.input = ""
+                dismissInput()
+                thread.warning = "本餐还没识别成功，请先重试回复。"
+                return
+            }
             val dish = thread.turns.lastOrNull()?.card?.preset
             val selection = choice?.takeIf { it.prompt == thread.turns.lastOrNull()?.reply }
             choice = null

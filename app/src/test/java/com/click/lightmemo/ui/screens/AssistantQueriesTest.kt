@@ -13,6 +13,122 @@ class AssistantQueriesTest {
     private fun query(text: String, last: AssistantQuery? = null) =
         requireNotNull(assistantQuery(text, today, last))
 
+    @Test fun simulationUsesOnlyValidatedLocalPortions() {
+        val foods = com.click.lightmemo.data.DefaultPresetFoods
+        val sample = "如果我吃两个鸡蛋，还剩多少热量？"
+        assertTrue(isSimulation(sample))
+        val eggs = requireNotNull(simulatedFoods(sample, foods))
+        assertEquals(100.0, eggs.single().grams, 0.001)
+        val result = simulationResult(eggs, Nutrition(900.0), Nutrition(1000.0))
+        assertTrue(result.contains("超出目标 44 kcal"))
+        assertEquals(2, simulatedFoods("假设吃鸡蛋100克，米饭150克", foods)?.size)
+        assertNull(simulatedFoods("如果吃两个鸡蛋和一杯未知饮品", foods))
+        assertNull(simulatedFoods("如果吃一杯米饭", foods))
+        assertFalse(isSimulation("我吃了两个鸡蛋"))
+    }
+
+    @Test fun routesCorrectionsAndQuestionsWithoutStaleFilters() {
+        val last = query("昨天晚餐热量")
+        assertEquals(last.copy(meal = MealType.LUNCH), readRoute("不对，我说的是午餐", today, last, true).known)
+        assertEquals(query("今天吃了什么"), readRoute("今天吃了什么", today, last, true).known)
+        assertEquals("昨天吃了什么", fillQuery("昨天", "就看看我都吃了些啥"))
+        assertEquals(today.minusDays(1).toEpochDay(), mealDate("补记昨晚的米饭", today))
+        assertNull(mealDate("补记明天的米饭", today))
+        assertNull(mealDate("补记2月30日的米饭", today))
+    }
+
+    @Test fun foodQuantityQuestionNeverBecomesEntry() {
+        val route = readRoute("我今天吃了几个鸡蛋？", today, query("昨晚热量"), true)
+        assertFalse(route.infer)
+        val q = requireNotNull(route.known)
+        assertEquals(QueryKind.HISTORY, q.kind)
+        assertEquals("鸡蛋", q.historyFood)
+        val egg = FoodLog(name = "鸡蛋", mealType = MealType.BREAKFAST, grams = 100.0,
+            nutrition = Nutrition(144.0), dateEpochDay = today.toEpochDay())
+        val card = statsCard(q, StatsViewModel.StatsUiState(), listOf(egg.copy(name = "水煮鸡蛋"),
+            egg.copy(name = "鸡蛋炒饭"), egg.copy(name = "牛奶"), egg.copy(name = "鹌鹑蛋")))
+        assertEquals(1, card.historyCount)
+        assertTrue(card.title.contains("100 g"))
+        assertNull(readRoute("今天吃了两个鸡蛋", today, null, true).known)
+        assertNull(readRoute("今天吃了多少热量", today, null, true).known?.historyFood)
+    }
+
+    @Test fun gapGuidesRecommendationAndConditionalSnackIsReadOnly() {
+        val report = AssistantReport(consumed = Nutrition(600.0, 15.0, 90.0, 30.0),
+            goals = Nutrition(1800.0, 100.0, 200.0, 60.0), asOf = today.toEpochDay())
+        assertEquals("蛋白质", report.priorityMacro())
+        val request = "看看今天缺什么营养，然后根据缺口推荐晚餐，如果热量不够就再加一份加餐"
+        assertFalse(isSimulation(request))
+        val tasks = assistantTasks(request, today)
+        assertEquals(3, tasks.size)
+        assertTrue(conditionalSnack(tasks.last().text))
+        assertEquals(MealType.SNACK, readRoute(tasks.last().text, today, null, true).known?.meal)
+    }
+
+    @Test fun followupOnlyChangesExplicitFilters() {
+        val last = query("昨天晚餐吃了什么")
+        val protein = CardIntent("FOLLOWUP", metric = "蛋白").resolve(today, last, null)?.query(today)
+        assertEquals(last.copy(kind = QueryKind.STATS, metric = "蛋白质"), protein)
+        assertEquals(protein!!.copy(meal = null),
+            CardIntent("FOLLOWUP", meal = "全天").resolve(today, protein, null)?.query(today))
+        assertNull(CardIntent("FOLLOWUP", start = "2027-01-02").resolve(today, last, null)?.query(today))
+        assertNull(CardIntent("FOLLOWUP", meal = "晚餐").resolve(today, null, null))
+    }
+
+    @Test fun comparisonCanCollectMealBeforeDates() {
+        val partial = requireNotNull(comparisonAnswer("比较午餐", today, null))
+        val prompt = requireNotNull(comparisonPrompt(partial, today))
+        assertTrue(prompt.reply.orEmpty().contains("哪两天"))
+        val restored = Json.decodeFromString<Turn>(Json.encodeToString(prompt))
+        val expected = query("对比昨天和今天午餐")
+        assertEquals(expected, comparisonAnswer("昨天和今天", today, restored.comparison)?.query(today))
+        assertEquals(expected, CardIntent("COMPARE", "2026-12-31", "2027-01-01")
+            .resolve(today, null, restored.comparison)?.query(today))
+        assertNull(comparisonAnswer("今天蛋白质多少", today, restored.comparison))
+    }
+
+    @Test fun splitTasksWithoutSplittingFoodLists() {
+        assertEquals(listOf(AssistantTask("帮我记一杯牛奶", true), AssistantTask("看看今天还差多少蛋白质")),
+            assistantTasks("帮我记一杯牛奶，再看看今天还差多少蛋白质", today))
+        assertEquals(listOf(AssistantTask("我吃了鸡蛋，牛奶", true), AssistantTask("查今天热量")),
+            assistantTasks("我吃了鸡蛋，牛奶，然后查今天热量", today))
+        assertEquals(listOf(false, true, false, false), assistantTasks(
+            "先查昨天热量，然后帮我记牛奶，再看看今天蛋白质，最后推荐晚餐", today).map { it.record })
+        assertEquals(listOf(false, false), assistantTasks("昨天吃了什么，再查今天热量", today).map { it.record })
+        for (text in listOf("我吃了鸡蛋，喝了牛奶", "帮我记牛奶，然后删除昨天早餐"))
+            assertTrue(text, assistantTasks(text, today).isEmpty())
+    }
+
+    @Test fun batchesRejectInvalidReadsAndNeverCreateWrites() {
+        for (bad in listOf("""{"kind":"CHAT"}""", """{"kind":"SWAP"}""",
+            """{"kind":"STATS","start":"2027-01-02"}""", """{"kind":"GAP","calories":100}"""))
+            assertNull(readBatch("""{"tasks":[{"kind":"HISTORY"},$bad]}""", today))
+        assertFalse(assistantTasks("今天吃了啥，再查昨天热量", today).any { it.record })
+        assertEquals(listOf("蛋白质", "脂肪"), assistantTasks("昨天晚餐蛋白质和脂肪分别多少", today)
+            .map { query(it.text).metric })
+    }
+
+    @Test fun missingMetricKeepsDayAndQueue() {
+        val scope = requireNotNull(missingQuery("昨天还差多少？", null))
+        val turn = queryPrompt(scope).copy(remaining = listOf(AssistantTask("推荐晚餐")))
+        val restored = Json.decodeFromString<Turn>(Json.encodeToString(turn))
+        assertEquals(turn, restored)
+        assertEquals(query("昨天还差多少蛋白质"), query(requireNotNull(fillQuery(scope, "蛋白质"))))
+        assertNull(fillQuery(scope, "帮我记一个鸡蛋"))
+    }
+
+    @Test fun shortMealTimesOverridePreviousFilters() {
+        val day = today.toEpochDay()
+        val last = query("上周午餐吃了什么")
+        val dinner = query("昨晚吃了什么", last)
+        assertEquals(AssistantQuery(QueryKind.HISTORY, day - 1, day - 1, MealType.DINNER), dinner)
+        assertEquals(dinner.copy(start = day, end = day, meal = MealType.BREAKFAST), query("今早呢", dinner))
+        assertEquals(query("前天晚餐热量多少"), query("前晚热量多少"))
+        assertEquals(query("昨天早餐蛋白质多少"), query("昨早蛋白质多少"))
+        assertEquals(day, query("目前晚餐吃了什么").start)
+        assertNull(assistantQuery("昨晚吃了一碗面", today))
+    }
+
     @Test fun recentEndsTodayEvenOnMonday() {
         val monday = LocalDate.of(2026, 12, 28)
         val end = monday.toEpochDay()

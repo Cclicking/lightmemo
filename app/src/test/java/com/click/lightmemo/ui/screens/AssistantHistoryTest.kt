@@ -21,6 +21,42 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = FoodApp::class)
 class AssistantHistoryTest {
+    @Test fun restoredCheckpointWaitsForConsentAndResumesOnlyPendingTasks(): Unit = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<FoodApp>()
+        val dir = File(app.cacheDir, "resume-tasks").apply { mkdirs() }
+        val record = Conversation(listOf(Turn(request = "先记餐再查"), Turn(reply = "本餐已保存。")),
+            0, 0, "", false, false, checkpoint = listOf(AssistantTask("昨天热量"), AssistantTask("今天蛋白质")))
+        File(dir, "paused.json").writeText(record.title + "\n" +
+            kotlinx.serialization.json.Json.encodeToString(Conversation.serializer(), record))
+        Dispatchers.setMain(Dispatchers.Unconfined)
+        val plan = TargetPlanViewModel(app)
+        val stats = com.click.lightmemo.viewmodel.StatsViewModel(app)
+        val thread = AssistantThread(app, app.recognitionClient, dir)
+        try {
+            withTimeout(15000) {
+                thread.select("paused", plan)
+                while (thread.loading) delay(10)
+                assertNotNull(thread.turns.last().retryTask)
+                assertTrue(thread.turns.none { it.card != null || it.food != null })
+                thread.send("继续任务", com.click.lightmemo.data.AppSettings(), plan, stats = stats)
+                while (thread.loading) delay(10)
+                assertEquals(listOf(QueryKind.REMAINING, QueryKind.GAP), thread.turns.mapNotNull { it.card?.query?.kind })
+                assertFalse(thread.ready)
+                thread.select(null, plan)
+                while (thread.loading) delay(10)
+                thread.select("paused", plan)
+                while (thread.loading) delay(10)
+                assertNull(thread.turns.last().retryTask)
+                assertEquals(2, thread.turns.count { it.card != null })
+            }
+        } finally {
+            thread.viewModelScope.cancel()
+            stats.viewModelScope.cancel()
+            plan.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
     @Test fun clearOnlyAfterThreeAndReviewBeforeSaving(): Unit = runBlocking {
         val app = ApplicationProvider.getApplicationContext<FoodApp>()
         Dispatchers.setMain(Dispatchers.Unconfined)

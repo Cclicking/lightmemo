@@ -98,7 +98,7 @@ class AddFoodViewModel(app: Application) : AndroidViewModel(app) {
 
     // The assistant only prepares a review. Saving stays in saveRecognized.
     internal fun openAssistantReview(key: String, text: String, meal: MealType, result: MealRecognition?,
-        originals: List<FoodLog> = emptyList()): Boolean {
+        originals: List<FoodLog> = emptyList(), day: Long? = null): Boolean {
         val state = _uiState.value
         val opened = state.step as? AddStep.Review
         if (opened?.assistantReviewId == key) return true
@@ -107,7 +107,7 @@ class AddFoodViewModel(app: Application) : AndroidViewModel(app) {
         val old = originals.firstOrNull()
         val now = java.time.LocalDateTime.now()
         val request = RecognitionRequest(type = RecognitionRequestType.TEXT, text = text, foodName = text,
-            mealType = meal, targetDateEpochDay = now.toLocalDate().toEpochDay(),
+            mealType = meal, targetDateEpochDay = day ?: now.toLocalDate().toEpochDay(),
             mealMinuteOfDay = now.hour * 60 + now.minute, assistantReviewId = key)
         _uiState.value = state.copy(
             step = if (result == null) requireNotNull(request.pendingAssistantReview())
