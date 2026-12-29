@@ -293,45 +293,49 @@ internal fun AssistantScreen(
                 // The temporary reply and its validated turn share the same slot and key.
                 items(messageCount, key = { "${thread.id}:$it" }) { index ->
                     val turn = thread.turns.getOrNull(index)
-                    val animate = remember { index >= enteredCount }
+                    // Pending slots already crossfade into the first line. Don't slide it a second time.
+                    val animate = remember { index >= enteredCount && turn != null }
                     SideEffect { if (index >= enteredCount) enteredCount = index + 1 }
                     val active = !planning && thread.mealError == null && turn?.food != null
                     val card = turn?.card
-                    if (card != null) {
-                        val name = card.preset?.name
-                        val saved = card.recorded || (name != null && name == recommendation.savedDishName)
-                        val liked = name != null && preferences.any {
-                            it.foodName == com.click.lightmemo.domain.normalizeFoodName(name) && it.likedCount > 0
-                        }
-                        AssistantQueryCard(card, !locked, liked, saved,
-                            onSwap = {
-                                follow = true
-                                dismissInput()
-                                thread.swapRecommendation(card, saved, settings, stats)
-                            },
-                            browse = { dismissInput(); CalorieTargetActivity.browse(context) },
-                            onLike = { name?.let(stats::likeRecommendation) },
-                            onRecord = { recordDish(index) },
-                            onDetail = {
-                                dismissInput()
-                                if (name != null) {
-                                    if (recommendation.dishName != name) stats.saveRecommendationResult(name)
-                                    onDishes()
-                                } else {
-                                    onStats(card.query.start, card.query.end - card.query.start > 6)
-                                }
-                            },
+                    val stream = if (planning && !thread.querying) plan.preview else thread.preview
+                    ThinkingTransition(turn == null, stream, covered) {
+                        if (card != null) {
+                            val name = card.preset?.name
+                            val saved = card.recorded || (name != null && name == recommendation.savedDishName)
+                            val liked = name != null && preferences.any {
+                                it.foodName == com.click.lightmemo.domain.normalizeFoodName(name) && it.likedCount > 0
+                            }
+                            AssistantQueryCard(card, !locked, liked, saved,
+                                onSwap = {
+                                    follow = true
+                                    dismissInput()
+                                    thread.swapRecommendation(card, saved, settings, stats)
+                                },
+                                browse = { dismissInput(); CalorieTargetActivity.browse(context) },
+                                onLike = { name?.let(stats::likeRecommendation) },
+                                onRecord = { recordDish(index) },
+                                onDetail = {
+                                    dismissInput()
+                                    if (name != null) {
+                                        if (recommendation.dishName != name) stats.saveRecommendationResult(name)
+                                        onDishes()
+                                    } else {
+                                        onStats(card.query.start, card.query.end - card.query.start > 6)
+                                    }
+                                },
+                            )
+                        } else AssistantMessage(
+                            turn, previousPrompt = thread.turns.getOrNull(index - 1)?.prompt,
+                            answered = index < count - 1,
+                            preview = stream,
+                            animate = animate && turn?.user != true, covered = covered,
+                            optionsEnabled = active && index == count - 1 && !locked &&
+                                configured && thread.input.isBlank(),
+                            onOption = { send("${turn?.prompt}：$it", option = true) },
+                            onCustomInput = ::focusInput,
                         )
-                    } else AssistantMessage(
-                        turn, previousPrompt = thread.turns.getOrNull(index - 1)?.prompt,
-                        answered = index < count - 1,
-                        preview = if (planning && !thread.querying) plan.preview else thread.preview,
-                        animate = animate && turn?.user != true, covered = covered,
-                        optionsEnabled = active && index == count - 1 && !locked &&
-                            configured && thread.input.isBlank(),
-                        onOption = { send("${turn?.prompt}：$it", option = true) },
-                        onCustomInput = ::focusInput,
-                    )
+                    }
                 }
                 item(key = "actions-${thread.id}") {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
