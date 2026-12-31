@@ -1,5 +1,10 @@
 package com.click.lightmemo.ui.components
 
+import androidx.compose.foundation.shape.CornerSize
+import com.kyant.backdrop.internal.ShapeProvider
+import com.kyant.backdrop.shadow.Shadow
+import com.kyant.backdrop.shadow.ShadowElement
+import top.yukonga.miuix.kmp.material.GlassShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -97,13 +102,25 @@ internal fun ScheduleBottomBar(
                 selectedIndex = selectedTab,
                 onSelect = onSelect,
                 backdrop = backdrop,
-                modifier = Modifier.fillMaxWidth(NavigationTabFraction),
+                shape = floatingCapsule,
+                shadow = null,
+                modifier = Modifier.fillMaxWidth(NavigationTabFraction).floatingCapsuleShadow(),
                 defaultWindowInsetsPadding = false,
             )
             addButton()
         }
     }
 }
+
+internal val floatingCapsule = CornerSize(50).let { GlassShape(it, it, it, it) }
+
+// Keep the original blurred projection independent of the MIUIX glass material.
+@Composable
+internal fun Modifier.floatingCapsuleShadow(): Modifier = then(
+    androidx.compose.runtime.remember {
+        ShadowElement(ShapeProvider { floatingCapsule }) { Shadow.Default }
+    }
+)
 
 internal const val NavigationTabFraction = 0.63f
 internal val NavigationGap = 12.dp

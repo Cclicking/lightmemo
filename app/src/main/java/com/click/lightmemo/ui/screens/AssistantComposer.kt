@@ -36,12 +36,11 @@ import com.click.lightmemo.ui.basic.fadeOnPress
 import com.click.lightmemo.ui.components.AppSymbols
 import com.click.lightmemo.ui.components.LocalGlassControlsBackdrop
 import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.CornerSize
+import com.click.lightmemo.ui.components.floatingCapsule
 import androidx.compose.ui.draw.clip
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPanel
-import top.yukonga.miuix.kmp.material.GlassShadows
-import top.yukonga.miuix.kmp.material.GlassShape
+import com.click.lightmemo.ui.components.floatingCapsuleShadow
 
 import com.click.lightmemo.ui.components.NavigationAddWidth
 import com.click.lightmemo.ui.components.NavigationGap
@@ -154,8 +153,7 @@ internal fun AssistantComposer(
     }
     BackHandler(menuOpen) { menuOpen = false }
     val rotation by animateFloatAsState(if (menuOpen) 45f else 0f, tween(200), label = "shortcutToggle")
-    val corner = CornerSize(50)
-    val shape = remember { GlassShape(corner, corner, corner, corner) }
+    val shape = floatingCapsule
     val tint = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.72f)
     BoxWithConstraints(
         Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -216,12 +214,12 @@ internal fun AssistantComposer(
                     modifier = Modifier.onFocusChanged {
                         focused = it.isFocused
                         if (focused) menuOpen = false
-                    }.focusRequester(focus).glassPanel(
+                    }.focusRequester(focus).floatingCapsuleShadow().glassPanel(
                         backdrop = LocalGlassControlsBackdrop.current,
                         shape = shape,
                         material = GlassNavigationBarDefaults.material(),
                         stroke = GlassNavigationBarDefaults.stroke(),
-                        shadow = GlassShadows.Float,
+                        shadow = null,
                         shading = false,
                         fallback = Modifier.clip(shape).background(MiuixTheme.colorScheme.surfaceContainer),
                     ),
