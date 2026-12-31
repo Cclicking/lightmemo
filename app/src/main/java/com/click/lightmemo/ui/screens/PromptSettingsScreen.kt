@@ -1,5 +1,7 @@
 package com.click.lightmemo.ui.screens
 
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import com.click.lightmemo.ui.components.rememberBoundTextFieldState
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -60,10 +62,8 @@ fun PromptSettingsScreen(
         item {
             SmallTitle("饮食偏好与过敏原", modifier = Modifier.offset(x = (-16).dp))
             TextField(
-                value = background,
-                onValueChange = { background = it; viewModel.setSystemBackground(it) },
-                minLines = 2,
-                maxLines = 3,
+                state = rememberBoundTextFieldState(background, { background = it; viewModel.setSystemBackground(it) }),
+                lineLimits = TextFieldLineLimits.MultiLine(2, 3),
                 modifier = Modifier.fillMaxWidth(),
             )
             SmallTitle("Prompt", modifier = Modifier.offset(x = (-16).dp))
@@ -79,11 +79,9 @@ fun PromptSettingsScreen(
             }
             Spacer(Modifier.height(12.dp))
             TextField(
-                value = draft,
-                onValueChange = { value -> drafts = HashMap(drafts).apply { put(kind.name, value) } },
+                state = rememberBoundTextFieldState(draft, { value -> drafts = HashMap(drafts).apply { put(kind.name, value) } }),
                 enabled = !testing,
-                minLines = 12,
-                maxLines = 18,
+                lineLimits = TextFieldLineLimits.MultiLine(12, 18),
                 modifier = Modifier.fillMaxWidth(),
             )
             Text(
@@ -121,7 +119,7 @@ fun PromptSettingsScreen(
             result?.let { Text(it, modifier = Modifier.padding(12.dp)) }
             response?.let {
                 SmallTitle("测试返回结果", modifier = Modifier.offset(x = (-16).dp))
-                TextField(value = it, onValueChange = {}, readOnly = true, minLines = 3, maxLines = 8, modifier = Modifier.fillMaxWidth())
+                TextField(state = rememberBoundTextFieldState(it, {}), readOnly = true, lineLimits = TextFieldLineLimits.MultiLine(3, 8), modifier = Modifier.fillMaxWidth())
             }
             error?.let { Text(it, modifier = Modifier.padding(12.dp)) }
         }

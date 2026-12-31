@@ -1,5 +1,7 @@
 package com.click.lightmemo.ui.screens
 
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import com.click.lightmemo.ui.components.rememberBoundTextFieldState
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -652,9 +654,8 @@ internal fun TextInputDialog(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             TextField(
-                value = draft,
-                onValueChange = { draft = it },
-                singleLine = true,
+                state = rememberBoundTextFieldState(draft, { draft = it }),
+                lineLimits = TextFieldLineLimits.SingleLine,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                 modifier = Modifier.fillMaxWidth(),
             )

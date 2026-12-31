@@ -1,5 +1,8 @@
 package com.click.lightmemo.ui.screens
 
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import com.click.lightmemo.ui.components.rememberBoundTextFieldState
+import com.click.lightmemo.ui.components.passwordMask
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -24,7 +27,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import android.widget.Toast
 import android.text.format.Formatter
@@ -89,11 +91,10 @@ fun DataManagementScreen(
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             TextField(
-                value = fdcApiDraft,
-                onValueChange = { fdcApiDraft = it },
+                state = rememberBoundTextFieldState(fdcApiDraft, { fdcApiDraft = it }),
                 label = "API Key",
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
+                lineLimits = TextFieldLineLimits.SingleLine,
+                outputTransformation = passwordMask,
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(16.dp))

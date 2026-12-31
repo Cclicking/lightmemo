@@ -53,6 +53,7 @@ import com.click.lightmemo.ui.screens.WebDavRestoreScreen
 import com.click.lightmemo.ui.screens.PersonalFoodMemoryScreen
 import com.click.lightmemo.viewmodel.PersonalFoodMemoryViewModel
 import com.click.lightmemo.ui.screens.FoodDatabaseScreen
+import com.click.lightmemo.ui.screens.FoodDatabaseSearchOverlay
 import com.click.lightmemo.ui.screens.EditFoodScreen
 import com.click.lightmemo.ui.screens.PersonalInfoScreen
 import com.click.lightmemo.ui.screens.PermissionManagementScreen
@@ -79,6 +80,9 @@ abstract class SecondarySettingsActivity : ComponentActivity() {
     protected open val hasPageEndAction: Boolean = false
     protected open val headerBlurOverhang: Dp = Dp.Unspecified
     protected open val hasPageHeader: Boolean = false
+    @Composable
+    protected open fun PageOverlay() {}
+
     protected open fun onPageBack() = finish()
 
     @Composable
@@ -158,6 +162,7 @@ abstract class SecondarySettingsActivity : ComponentActivity() {
                         ) { padding, scroll ->
                             PageContent(settingsVm, backupVm, padding, scroll)
                         }
+                        PageOverlay()
                     }
                 }
             }
@@ -395,6 +400,27 @@ class FoodDatabaseActivity : SecondarySettingsActivity() {
     override val pageTitle = "数据库浏览"
     override val hasPageEndAction = true
     private var searchVisible by mutableStateOf(false)
+    private var sourceIndex by mutableStateOf(0)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        sourceIndex = savedInstanceState?.getInt("databaseSource") ?: 0
+        super.onCreate(savedInstanceState)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt("databaseSource", sourceIndex)
+        super.onSaveInstanceState(outState)
+    }
+
+    @Composable
+    override fun PageOverlay() {
+        FoodDatabaseSearchOverlay(
+            expanded = searchVisible,
+            onDismiss = { searchVisible = false },
+            sourceIndex = sourceIndex,
+            onSourceChange = { sourceIndex = it },
+        )
+    }
 
     @Composable
     override fun PageEndAction(
@@ -423,8 +449,8 @@ class FoodDatabaseActivity : SecondarySettingsActivity() {
             contentPadding = contentPadding,
             scrollBehavior = scrollBehavior,
             listState = rememberLazyListState(),
-            searchVisible = searchVisible,
-            onSearchVisibleChange = { searchVisible = it },
+            sourceIndex = sourceIndex,
+            onSourceChange = { sourceIndex = it },
         )
     }
 }

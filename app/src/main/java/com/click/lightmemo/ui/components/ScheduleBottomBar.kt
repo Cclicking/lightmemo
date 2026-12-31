@@ -1,37 +1,35 @@
 package com.click.lightmemo.ui.components
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.captionBar
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.kyant.backdrop.Backdrop
+import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.glass.GlassNavigationBar
+import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
+import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlinx.coroutines.delay
-import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** Keeps the day icon correct even when the app stays open across midnight. */
@@ -48,15 +46,21 @@ private fun rememberTodayIcon(): ImageVector {
     return AppIcons.today(dayOfMonth)
 }
 
-/**
- * Floating liquid-glass bottom navigation with optional add button.
- * Always uses the liquid glass tabs — no non-glass fallback.
- */
+@Composable
+internal fun floatingBarBottomPadding(): androidx.compose.ui.unit.Dp {
+    val density = LocalDensity.current
+    val bottomInset = WindowInsets.navigationBarsIgnoringVisibility
+        .union(WindowInsets.captionBar)
+        .union(WindowInsets.displayCutout)
+        .getBottom(density)
+    return with(density) { bottomInset.toDp() }.coerceAtLeast(24.dp)
+}
+
 @Composable
 internal fun ScheduleBottomBar(
     selectedTab: Int,
     onTabSelected: (Int) -> Unit,
-    liquidGlassBackdrop: Backdrop,
+    backdrop: Backdrop?,
     addButton: @Composable () -> Unit = {},
 ) {
     val hapticFeedback = LocalHapticFeedback.current
@@ -67,11 +71,9 @@ internal fun ScheduleBottomBar(
         }
     }
 
-    val iconTint = MiuixTheme.colorScheme.onSurfaceContainer.copy(alpha = 0.8f)
     val todayIcon = rememberTodayIcon()
     val surface = MiuixTheme.colorScheme.surface
-    var liquidSelectedTab by remember { mutableIntStateOf(selectedTab) }
-    LaunchedEffect(selectedTab) { liquidSelectedTab = selectedTab }
+    val bottomPadding = floatingBarBottomPadding()
 
     Box(
         modifier = Modifier
@@ -79,51 +81,25 @@ internal fun ScheduleBottomBar(
             .drawBehind {
                 drawRect(Brush.verticalGradient(listOf(surface.copy(alpha = 0f), surface)))
             }
-            .navigationBarsPadding()
-            .padding(bottom = 12.dp),
+            .padding(bottom = bottomPadding),
         contentAlignment = Alignment.Center,
     ) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(NavigationGap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            LiquidBottomTabs(
-                selectedTabIndex = { liquidSelectedTab },
-                onTabSelected = { onSelect(it) },
-                backdrop = liquidGlassBackdrop,
-                tabsCount = 3,
-                modifier = Modifier
-                    .fillMaxWidth(NavigationTabFraction)
-                    .height(56.dp),
-            ) {
-                LiquidBottomTab({ onSelect(0) }) {
-                    Image(
-                        modifier = Modifier.size(24.dp),
-                        imageVector = todayIcon,
-                        contentDescription = null,
-                        colorFilter = ColorFilter.tint(iconTint),
-                    )
-                    Text("今日", fontSize = 11.sp, color = iconTint)
-                }
-                LiquidBottomTab({ onSelect(1) }) {
-                    Image(
-                        modifier = Modifier.size(24.dp),
-                        imageVector = AppIcons.stats,
-                        contentDescription = null,
-                        colorFilter = ColorFilter.tint(iconTint),
-                    )
-                    Text("统计", fontSize = 11.sp, color = iconTint)
-                }
-                LiquidBottomTab({ onSelect(2) }) {
-                    Image(
-                        modifier = Modifier.size(24.dp),
-                        imageVector = AppIcons.assistant,
-                        contentDescription = null,
-                        colorFilter = ColorFilter.tint(iconTint),
-                    )
-                    Text("助手", fontSize = 11.sp, color = iconTint)
-                }
-            }
+            GlassNavigationBar(
+                items = listOf(
+                    GlassNavigationItem(todayIcon, "今日"),
+                    GlassNavigationItem(AppIcons.stats, "统计"),
+                    GlassNavigationItem(AppIcons.assistant, "助手"),
+                ),
+                selectedIndex = selectedTab,
+                onSelect = onSelect,
+                backdrop = backdrop,
+                modifier = Modifier.fillMaxWidth(NavigationTabFraction),
+                defaultWindowInsetsPadding = false,
+            )
             addButton()
         }
     }
@@ -131,4 +107,5 @@ internal fun ScheduleBottomBar(
 
 internal const val NavigationTabFraction = 0.63f
 internal val NavigationGap = 12.dp
-internal val NavigationAddSize = 56.dp
+internal val NavigationAddWidth = 56.dp
+internal val NavigationAddHeight = GlassNavigationBarDefaults.Height

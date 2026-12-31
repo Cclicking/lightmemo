@@ -1,5 +1,7 @@
 package com.click.lightmemo.ui.screens
 
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import com.click.lightmemo.ui.components.rememberBoundTextFieldState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -64,11 +66,10 @@ fun NumberInputDialog(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             TextField(
-                value = draft,
-                onValueChange = { value ->
+                state = rememberBoundTextFieldState(draft, { value ->
                     draft = value
-                },
-                singleLine = true,
+                }),
+                lineLimits = TextFieldLineLimits.SingleLine,
                 colors = dialogFieldColors(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth(),

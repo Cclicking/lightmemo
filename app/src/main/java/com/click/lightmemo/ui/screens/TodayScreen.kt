@@ -1,7 +1,6 @@
 package com.click.lightmemo.ui.screens
 
 import android.content.Intent
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,7 +55,6 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
-import top.yukonga.miuix.kmp.anim.folmeSpring
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -275,14 +273,6 @@ fun TodayScreen(
                             palette = palette,
                         )
                         Button(onClick = onAddClick, modifier = Modifier.fillMaxWidth()) { Text("记录食物") }
-                        if (selectionMode) {
-                            Text(
-                                text = "已选择 ${selectedEntryIds.size} 项，点击卡片可取消选择。",
-                                style = MiuixTheme.textStyles.subtitle,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                modifier = Modifier.padding(horizontal = 12.dp),
-                            )
-                        }
                     }
 
                     val pendingForDate = addState.targetDateEpochDay == displayedDate.toEpochDay()
@@ -429,11 +419,7 @@ private fun NutritionSummaryCard(
     palette: FoodPaletteColors = FoodPaletteColors.Default,
 ) {
     val calorieColor = if (total.caloriesKcal > calorieTarget) palette.overTarget else palette.calorie
-    val progress by animateFloatAsState(
-        targetValue = if (calorieTarget <= 0f) 0f else (total.caloriesKcal / calorieTarget).toFloat().coerceIn(0f, 1f),
-        animationSpec = folmeSpring(damping = 1f, response = 0.6f),
-        label = "calorieProgress",
-    )
+    val progress = if (calorieTarget <= 0f) 0f else (total.caloriesKcal / calorieTarget).toFloat().coerceIn(0f, 1f)
     Card(cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
         Text("热量", style = MiuixTheme.textStyles.subtitle)
         Spacer(Modifier.height(4.dp))
@@ -557,24 +543,30 @@ private fun FoodCard(
         onClick = onClick,
         onLongPress = onLongPress,
     ) {
-        if (selectionMode) {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f).padding(end = 4.dp)) {
                 Text(
                     entry.name,
                     style = MiuixTheme.textStyles.title4,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(end = 4.dp),
                 )
+                Text(
+                    "${displayedEntry.grams.toInt()}g",
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
+            if (selectionMode) {
                 Checkbox(
                     state = if (selected) ToggleableState.On else ToggleableState.Off,
                     onClick = onToggleSelection,
                 )
+            } else if (!managementMode) {
+                // Reserve the checkbox width so long names keep the same line breaks.
+                Spacer(Modifier.width(26.dp))
             }
-        } else {
-            Text(entry.name, style = MiuixTheme.textStyles.title4, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        Text("${displayedEntry.grams.toInt()}g", style = MiuixTheme.textStyles.footnote2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
         Spacer(Modifier.weight(1f))
         Text("${displayedEntry.nutrition.caloriesKcal.toInt()} kcal", style = MiuixTheme.textStyles.title4)
         Text(

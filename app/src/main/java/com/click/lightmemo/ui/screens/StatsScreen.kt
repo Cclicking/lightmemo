@@ -130,6 +130,13 @@ fun StatsScreen(
     val periodEnd = if (calendarExpanded) YearMonth.from(anchor).atEndOfMonth()
         else periodStart.plusDays(6)
 
+    // The pager may restore a previous selection when opening an assistant card.
+    LaunchedEffect(initialDay) {
+        if (initialDay != null) {
+            selectedEpochDay = initialDay
+            anchorEpochDay = initialDay
+        }
+    }
     LaunchedEffect(calendarExpanded) {
         if (!calendarExpanded) anchorEpochDay = selectedEpochDay
     }

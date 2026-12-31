@@ -1,5 +1,7 @@
 package com.click.lightmemo.ui.screens
 
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import com.click.lightmemo.ui.components.rememberBoundTextFieldState
 import com.click.lightmemo.ui.components.AppSymbols
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -13,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import com.click.lightmemo.ui.components.AiConfigurationBanner
@@ -109,17 +110,16 @@ internal fun PickSourceContent(
 
         // 快速识别输入
         TextField(
-            value = quickInput,
-            onValueChange = onQuickInputChange,
+            state = rememberBoundTextFieldState(quickInput, onQuickInputChange),
             label = "吃了什么",
-            singleLine = true,
+            lineLimits = TextFieldLineLimits.SingleLine,
             enabled = !recognizing,
             colors = sheetFieldColors(),
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Text,
                 imeAction = ImeAction.Search,
             ),
-            keyboardActions = KeyboardActions(onSearch = { onQuickRecognize() }),
+            onKeyboardAction = { onQuickRecognize() },
             modifier = Modifier.fillMaxWidth(),
         )
 
@@ -169,10 +169,9 @@ internal fun PickSourceContent(
         }
 
         TextField(
-            value = note,
-            onValueChange = onNoteChange,
+            state = rememberBoundTextFieldState(note, onNoteChange),
             label = "请输入备注",
-            singleLine = true,
+            lineLimits = TextFieldLineLimits.SingleLine,
             colors = sheetFieldColors(),
             modifier = Modifier.fillMaxWidth(),
         )

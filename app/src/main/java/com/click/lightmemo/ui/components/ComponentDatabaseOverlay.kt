@@ -1,5 +1,8 @@
 package com.click.lightmemo.ui.components
 
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
@@ -23,13 +26,11 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.sp
 import com.click.lightmemo.ui.theme.FoodPaletteColors
 import kotlinx.coroutines.delay
@@ -89,11 +90,11 @@ fun ComponentDatabaseOverlay(
 
     val current = displayedState ?: return
     val show = searchState != null && (!adding || showAdd)
-    var input by remember(current.componentId) {
-        mutableStateOf(TextFieldValue(current.query))
+    val input = remember(current.componentId) {
+        TextFieldState(current.query)
     }
     var selectOnFocus by remember(current.componentId) { mutableStateOf(true) }
-    val query = input.text.trim()
+    val query = input.text.toString().trim()
     val pending = query != current.query.trim()
     LaunchedEffect(show, current.componentId, query, pending) {
         if (show && pending && query.isNotEmpty()) {
@@ -134,23 +135,22 @@ fun ComponentDatabaseOverlay(
                 }
                 Spacer(Modifier.width(8.dp))
                 BasicTextField(
-                    value = input,
-                    onValueChange = { input = it },
-                    singleLine = true,
+                    state = input,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp).onFocusChanged {
                         if (it.isFocused && selectOnFocus) {
                             selectOnFocus = false
-                            input = input.copy(selection = TextRange(0, input.text.length))
+                            input.edit { selection = TextRange(0, length) }
                         }
                     },
                     textStyle = MiuixTheme.textStyles.main.copy(color = colors.onSurface),
                     cursorBrush = SolidColor(palette.calorie),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = {
+                    onKeyboardAction = {
                         focus.clearFocus()
                         if (query.isNotEmpty() && (pending || !current.loading)) onSearch(current.componentId, query)
-                    }),
-                    decorationBox = { field ->
+                    },
+                    decorator = { field ->
                         Box(contentAlignment = Alignment.CenterStart) {
                             if (input.text.isEmpty()) Text("搜索食物名称", color = colors.onSurfaceVariantSummary)
                             field()
@@ -159,7 +159,7 @@ fun ComponentDatabaseOverlay(
                 )
                 if (input.text.isNotEmpty()) {
                     Box(Modifier.size(48.dp).clickable(onClickLabel = "清空搜索") {
-                        input = TextFieldValue()
+                        input.clearText()
                     }, contentAlignment = Alignment.Center) {
                         Text("×", fontSize = 22.sp, color = colors.onSurfaceVariantSummary)
                     }
@@ -167,10 +167,9 @@ fun ComponentDatabaseOverlay(
             }
             if (adding) {
                 TextField(
-                    value = grams,
-                    onValueChange = { grams = it },
+                    state = rememberBoundTextFieldState(grams, { grams = it }),
                     label = "重量 g",
-                    singleLine = true,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     enabled = !current.loading,
                     modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),

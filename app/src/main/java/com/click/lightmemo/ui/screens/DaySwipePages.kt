@@ -2,9 +2,13 @@ package com.click.lightmemo.ui.screens
 
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -33,6 +37,10 @@ import kotlin.math.roundToInt
 
 @Stable
 internal class DaySwipeState {
+    fun dragBy(delta: Float, canMoveNext: Boolean) {
+        offset = (offset + delta).coerceIn(if (canMoveNext) -width.toFloat() else 0f, width.toFloat())
+    }
+
     var offset by mutableFloatStateOf(0f)
     /** Settle distance for one page (card width + gap), not the full screen width. */
     var width by mutableIntStateOf(0)
@@ -71,19 +79,28 @@ internal fun DaySwipePages(
                 // and keeps a 16dp gap from the current card.
                 state.width = (size.width - sidePaddingPx).coerceAtLeast(0)
             }
-            .draggable(
-                state = rememberDraggableState { amount ->
-                    state.offset = (state.offset + amount).coerceIn(
-                        if (canMoveNext) -state.width.toFloat() else 0f,
-                        state.width.toFloat(),
-                    )
-                },
-                orientation = Orientation.Horizontal,
-                enabled = enabled,
-                startDragImmediately = state.animation?.isActive == true,
-                onDragStarted = { state.animation?.cancel() },
-                onDragStopped = { velocity ->
+            .pointerInput(state, canMoveNext) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val tracker = VelocityTracker()
+                    tracker.addPosition(down.uptimeMillis, down.position)
+                    val start = awaitTouchSlopOrCancellation(down.id) { change, over ->
+                        // Leave vertical gestures to the list and left swipes on today to the pager.
+                        if (abs(over.x) > abs(over.y) && (canMoveNext || over.x > 0f)) {
+                            change.consume()
+                            state.animation?.cancel()
+                            state.dragBy(over.x, canMoveNext)
+                        }
+                    } ?: return@awaitEachGesture
+                    tracker.addPosition(start.uptimeMillis, start.position)
+                    val completed = horizontalDrag(start.id) { change ->
+                        tracker.addPosition(change.uptimeMillis, change.position)
+                        state.dragBy(change.positionChange().x, canMoveNext)
+                        change.consume()
+                    }
+                    val velocity = tracker.calculateVelocity().x
                     val requested = when {
+                        !completed -> 0
                         abs(velocity) > flingThreshold -> if (velocity < 0f) 1 else -1
                         abs(state.progress) > 0.25f -> if (state.offset < 0f) 1 else -1
                         else -> 0
@@ -96,8 +113,8 @@ internal fun DaySwipePages(
                         // Keep the target visible until the selected date creates the next state.
                         if (direction != 0) onMove(direction)
                     }
-                },
-            ),
+                }
+            },
         content = {
             for (direction in -1..1) {
                 // Margins/gap come from placement, not per-page padding, so cards emerge

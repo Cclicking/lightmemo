@@ -1,5 +1,7 @@
 package com.click.lightmemo.ui.screens
 
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import com.click.lightmemo.ui.components.rememberBoundTextFieldState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,16 +71,15 @@ internal fun NutritionLabelResultCard(
             }
             LabelDivider()
             TextField(
-                value = weight,
-                onValueChange = { input ->
+                state = rememberBoundTextFieldState(weight, { input ->
                     weight = input
                     onWeightChange(dish.id, input.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 } ?: 0.0)
-                },
+                }),
                 label = "食用重量",
                 trailingIcon = {
                     Text("克", style = MiuixTheme.textStyles.body1, color = secondary, modifier = Modifier.padding(end = 16.dp))
                 },
-                singleLine = true,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 enabled = enabled,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth(),

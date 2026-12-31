@@ -1,10 +1,13 @@
 package com.click.lightmemo
 
 import com.click.lightmemo.ui.components.AppSymbols
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.vectorResource
 import com.click.lightmemo.ui.basic.CollapsibleTopAppBar
 import com.click.lightmemo.ui.basic.CollapsibleTopAppBarDefaults
 import com.click.lightmemo.ui.basic.rememberSharedScrollBehavior
@@ -13,10 +16,7 @@ import com.click.lightmemo.ui.components.AppIcons
 import com.click.lightmemo.ui.components.LocalGlassControlsBackdrop
 import com.click.lightmemo.ui.components.LiquidAddButton
 import com.click.lightmemo.ui.components.ScheduleBottomBar
-import com.click.lightmemo.ui.components.TopBarTeachingBubble
 import com.click.lightmemo.ui.components.shouldShow
-import com.click.lightmemo.ui.components.teachingTips
-import com.click.lightmemo.data.TeachingTip
 import com.click.lightmemo.ui.overlay.BlurBottomSheet
 import com.click.lightmemo.ui.overlay.LocalSheetTopBarMaterial
 import com.click.lightmemo.ui.utils.LocalOverScrollState
@@ -55,6 +55,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -62,7 +63,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import androidx.activity.result.contract.ActivityResultContracts
@@ -94,7 +94,25 @@ import com.click.lightmemo.ui.secondary.CalorieTargetActivity
 import com.click.lightmemo.ui.screens.ConversationMenu
 import com.click.lightmemo.ui.screens.ConversationPopup
 import com.click.lightmemo.ui.nav.SecondaryPageShell
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.LayerOutsets
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.TileMode
+import kotlinx.coroutines.delay
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Row
+import top.yukonga.miuix.kmp.glass.GlassActionBar
+import top.yukonga.miuix.kmp.glass.GlassNavigationItem
+import com.click.lightmemo.ui.components.floatingBarBottomPadding
+import com.click.lightmemo.ui.components.NavigationAddHeight
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -303,7 +321,10 @@ fun FoodAppRoot() {
                 LocalGlassSupported provides blurGlassSupported,
                 LocalOverScrollState provides remember { OverScrollState() },
             ) {
-            var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+            val pager = rememberPagerState { AppTab.entries.size }
+            val tabScope = rememberCoroutineScope()
+            val selectedTab = pager.currentPage
+            val draggingTab by pager.interactionSource.collectIsDraggedAsState()
             val menu = com.click.lightmemo.ui.screens.rememberConversationMenuState()
             var showAdd by rememberSaveable { mutableStateOf(false) }
             var selectedFoodIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
@@ -313,11 +334,15 @@ fun FoodAppRoot() {
             var assistantStatsDate by rememberSaveable { mutableStateOf<Long?>(null) }
             var statsCalendarExpanded by rememberSaveable { mutableStateOf(false) }
             var showDatePicker by remember { mutableStateOf(false) }
+            LaunchedEffect(pager.settledPage) {
+                if (pager.settledPage != 1) assistantStatsDate = null
+                showDatePicker = false
+            }
             val activity = context as? MainActivity
             val widgetDestination = activity?.widgetDestination?.collectAsState()?.value
             LaunchedEffect(widgetDestination) {
                 if (widgetDestination != null) {
-                    selectedTab = when (widgetDestination) { "stats" -> 1; "recommend", "assistant" -> 2; else -> 0 }
+                    pager.requestScrollToPage(when (widgetDestination) { "stats" -> 1; "recommend", "assistant" -> 2; else -> 0 })
                     if (widgetDestination != "assistant") todayVm.selectDate(LocalDate.now())
                     if (widgetDestination == "recommend") activity.widgetDish?.let(statsVm::saveRecommendationResult)
                     if (widgetDestination == "recommend") session.openAssistantPage(context, null)
@@ -332,7 +357,7 @@ fun FoodAppRoot() {
             }
             LaunchedEffect(openRecognition) {
                 if (openRecognition) {
-                    selectedTab = 0
+                    pager.requestScrollToPage(0)
                     showAdd = true
                     activity?.consumeOpenRecognition()
                 }
@@ -344,7 +369,7 @@ fun FoodAppRoot() {
             }
             LaunchedEffect(pendingShortcutAdd) {
                 if (pendingShortcutAdd != null) {
-                    selectedTab = 0
+                    pager.requestScrollToPage(0)
                     addVm.setTargetDate(LocalDate.now())
                     showAdd = true
                 }
@@ -415,161 +440,245 @@ fun FoodAppRoot() {
             }
             val compactTitle = AppTab.entries[selectedTab].title
 
-            val tips = teachingTips()
-
             @Composable
             fun MainTopBar() {
-                CollapsibleTopAppBar(
-                    title = compactTitle,
-                    largeTitle = largeTitle,
-                    showLargeTitle = true,
-                    showSmallTitle = if (selectedTab == 2) assistantCompact else null,
-                    showShadow = if (selectedTab == 2) assistantCompact else null,
-                    showGradientOverlay = true,
-                    scrollBehavior = scrollBehavior,
-                    endAction = when (selectedTab) {
-                        0 -> if (foodSelectionMode) {
-                            { glassAlpha, shadowAlpha ->
-                                androidx.compose.foundation.layout.Row(
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
+                AnimatedContent(
+                    targetState = if (foodSelectionMode) selectedFoodIds.size else 0,
+                    contentKey = { it > 0 },
+                    transitionSpec = { fadeIn(tween(200, delayMillis = 90)) togetherWith fadeOut(tween(90)) },
+                    label = "FoodSelectionHeader",
+                ) { count ->
+                    val travel = transition.animateFloat(
+                        transitionSpec = { tween(460) },
+                        label = "SelectionButtons",
+                    ) { if (it == EnterExitState.Visible) 1f else 0f }
+                    val buttons = Modifier.graphicsLayer {
+                        val entering = transition.targetState == EnterExitState.Visible
+                        val progress = if (entering) {
+                            ((travel.value - 0.30f) / 0.70f).coerceIn(0f, 1f)
+                        } else {
+                            (1f - (1f - travel.value) / 0.26f).coerceIn(0f, 1f)
+                        }
+                        val remaining = 1f - progress
+                        alpha = progress
+                        scaleX = if (entering) 1f - 0.28f * remaining * remaining * remaining
+                            else 1f - 0.10f * remaining
+                        scaleY = scaleX
+                    }
+                    val selecting = count > 0
+                    val selectionTitle = "已选择${count}项"
+                    CollapsibleTopAppBar(
+                        title = if (selecting) selectionTitle else compactTitle,
+                        largeTitle = if (selecting) selectionTitle else largeTitle,
+                        showLargeTitle = true,
+                        showSmallTitle = if (selectedTab == 2) assistantCompact else null,
+                        showShadow = if (selectedTab == 2) assistantCompact else null,
+                        showGradientOverlay = true,
+                        scrollBehavior = scrollBehavior,
+                        startAction = if (selecting) { { glassAlpha, shadowAlpha ->
+                            LiquidTopBarButton(
+                                modifier = buttons,
+                                onClick = { selectedFoodIds = emptySet() },
+                                backdrop = backdrop,
+                                icon = AppSymbols.Close,
+                                contentDescription = "取消",
+                                backdropAlpha = glassAlpha,
+                                shadowAlpha = shadowAlpha,
+                            )
+                        } } else null,
+                        endAction = when (selectedTab) {
+                            0 -> if (selecting) { { glassAlpha, shadowAlpha ->
+                                val state by todayVm.uiState.collectAsState()
+                                val entries = state.entriesByDate[selectedDate.toEpochDay()].orEmpty()
+                                val anchor = selectedFoodIds.lastOrNull()
+                                val meal = entries.find { it.id == anchor }?.mealType
+                                val mealIds = entries.filter { it.mealType == meal }.map { it.id }
+                                val dayIds = entries.map { it.id }
+                                fun toggleGroup(ids: List<Long>) {
+                                    if (!foodSelectionMode || ids.isEmpty()) return
+                                    selectedFoodIds = if (selectedFoodIds.containsAll(ids)) {
+                                        selectedFoodIds - ids.toSet()
+                                    } else {
+                                        selectedFoodIds + ids
+                                    }
+                                }
+                                Row(buttons, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     LiquidTopBarButton(
-                                        onClick = {
-                                            val ids = selectedFoodIds
-                                            if (ids.isNotEmpty()) {
-                                                showDeleteSelectedConfirm = true
-                                            }
-                                        },
+                                        onClick = { toggleGroup(mealIds) },
                                         backdrop = backdrop,
-                                        icon = AppSymbols.Delete,
-                                        contentDescription = "删除选中食物",
+                                        icon = ImageVector.vectorResource(R.drawable.ic_select_meal),
+                                        contentDescription = if (selectedFoodIds.containsAll(mealIds)) "取消全选当前一餐" else "全选当前一餐",
                                         backdropAlpha = glassAlpha,
                                         shadowAlpha = shadowAlpha,
                                     )
-                                    val tip = TeachingTip.REPEAT_RECORD
-                                    val showTip = tips.shouldShow(tip) && !showAdd &&
-                                        !showDatePicker && !showDeleteSelectedConfirm && !showUpdateDialog
-                                    TopBarTeachingBubble(
-                                        text = if (showTip) stringResource(R.string.teaching_repeat_record) else null,
-                                    ) {
-                                        LiquidTopBarButton(
-                                            onClick = {
-                                                val ids = selectedFoodIds
-                                                if (ids.isNotEmpty()) {
-                                                    tips.complete(tip)
-                                                    selectedFoodIds = emptySet()
-                                                    todayVm.importSelected(ids)
-                                                }
-                                            },
-                                            backdrop = backdrop,
-                                            icon = AppSymbols.Import,
-                                            contentDescription = "再记一次",
-                                            backdropAlpha = glassAlpha,
-                                            shadowAlpha = shadowAlpha,
-                                        )
-                                    }
-                                }
-                            }
-                        } else { { glassAlpha, shadowAlpha ->
-                            androidx.compose.foundation.layout.Row(
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                            LiquidTopBarButton(
-                                onClick = {
-                                    manageFoodCardsLauncher.launch(
-                                        android.content.Intent(
-                                            context,
-                                            com.click.lightmemo.ui.secondary.ManageFoodCardsActivity::class.java,
-                                        ).putExtra(
-                                            com.click.lightmemo.ui.secondary.ManageFoodCardsActivity.EXTRA_DATE_EPOCH_DAY,
-                                            selectedDate.toEpochDay(),
-                                        ),
+                                    LiquidTopBarButton(
+                                        onClick = { toggleGroup(dayIds) },
+                                        backdrop = backdrop,
+                                        icon = AppSymbols.SelectAll,
+                                        contentDescription = if (selectedFoodIds.containsAll(dayIds)) "取消全选全部" else "全选全部",
+                                        backdropAlpha = glassAlpha,
+                                        shadowAlpha = shadowAlpha,
                                     )
-                                },
-                                backdrop = backdrop,
-                                icon = AppSymbols.GridView,
-                                contentDescription = "管理食物卡片",
-                                backdropAlpha = glassAlpha,
-                                shadowAlpha = shadowAlpha,
-                            )
-                            LiquidTopBarButton(
-                                onClick = { todayCalendarExpanded = !todayCalendarExpanded },
-                                backdrop = backdrop,
-                                icon = AppSymbols.Months,
-                                contentDescription = if (todayCalendarExpanded) "收起月视图" else "展开月视图",
-                                backdropAlpha = glassAlpha,
-                                shadowAlpha = shadowAlpha,
-                            )
-                            }
-                        } }
-                        1 -> { { glassAlpha, shadowAlpha ->
-                            LiquidTopBarButton(
-                                onClick = { statsCalendarExpanded = !statsCalendarExpanded },
-                                backdrop = backdrop,
-                                icon = AppSymbols.Months,
-                                contentDescription = if (statsCalendarExpanded) "收起月视图" else "展开月视图",
-                                backdropAlpha = glassAlpha,
-                                shadowAlpha = shadowAlpha,
-                            )
-                        } }
-                        2 -> { { glassAlpha, shadowAlpha ->
-                            androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                ConversationMenu(menu, thread, planVm, backdrop, glassAlpha, shadowAlpha)
+                                }
+                            } } else { { glassAlpha, shadowAlpha ->
+                                Row(
+                                    modifier = buttons,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
                                 LiquidTopBarButton(
                                     onClick = {
-                                        context.startActivity(
-                                            Intent(context, SettingsHubActivity::class.java),
+                                        manageFoodCardsLauncher.launch(
+                                            android.content.Intent(
+                                                context,
+                                                com.click.lightmemo.ui.secondary.ManageFoodCardsActivity::class.java,
+                                            ).putExtra(
+                                                com.click.lightmemo.ui.secondary.ManageFoodCardsActivity.EXTRA_DATE_EPOCH_DAY,
+                                                selectedDate.toEpochDay(),
+                                            ),
                                         )
                                     },
                                     backdrop = backdrop,
-                                    icon = AppIcons.settings,
-                                    contentDescription = "助手设置",
+                                    icon = AppSymbols.GridView,
+                                    contentDescription = "管理食物卡片",
                                     backdropAlpha = glassAlpha,
                                     shadowAlpha = shadowAlpha,
                                 )
-                            }
-                        } }
-                        else -> null
-                    },
-                )
+                                LiquidTopBarButton(
+                                    onClick = { todayCalendarExpanded = !todayCalendarExpanded },
+                                    backdrop = backdrop,
+                                    icon = AppSymbols.Months,
+                                    contentDescription = if (todayCalendarExpanded) "收起月视图" else "展开月视图",
+                                    backdropAlpha = glassAlpha,
+                                    shadowAlpha = shadowAlpha,
+                                )
+                                }
+                            } }
+                            1 -> { { glassAlpha, shadowAlpha ->
+                                LiquidTopBarButton(
+                                    onClick = { statsCalendarExpanded = !statsCalendarExpanded },
+                                    backdrop = backdrop,
+                                    icon = AppSymbols.Months,
+                                    contentDescription = if (statsCalendarExpanded) "收起月视图" else "展开月视图",
+                                    backdropAlpha = glassAlpha,
+                                    shadowAlpha = shadowAlpha,
+                                )
+                            } }
+                            2 -> { { glassAlpha, shadowAlpha ->
+                                androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    ConversationMenu(menu, thread, planVm, backdrop, glassAlpha, shadowAlpha)
+                                    LiquidTopBarButton(
+                                        onClick = {
+                                            context.startActivity(
+                                                Intent(context, SettingsHubActivity::class.java),
+                                            )
+                                        },
+                                        backdrop = backdrop,
+                                        icon = AppIcons.settings,
+                                        contentDescription = "助手设置",
+                                        backdropAlpha = glassAlpha,
+                                        shadowAlpha = shadowAlpha,
+                                    )
+                                }
+                            } }
+                            else -> null
+                        },
+                    )
+                }
             }
 
             @Composable
             fun MainBottomBar() {
-                ScheduleBottomBar(
-                    selectedTab = selectedTab,
-                    onTabSelected = {
-                        if (it != 0) {
-                            selectedFoodIds = emptySet()
-                            showDeleteSelectedConfirm = false
+                val navigation = remember { Animatable(if (foodSelectionMode) 0f else 1f) }
+                val actions = remember { Animatable(if (foodSelectionMode) 1f else 0f) }
+                LaunchedEffect(foodSelectionMode) {
+                    if (foodSelectionMode && actions.value == 0f) delay(100)
+                    actions.animateTo(
+                        if (foodSelectionMode) 1f else 0f,
+                        spring(dampingRatio = 1f, stiffness = 438.65f, visibilityThreshold = 0.001f),
+                    )
+                }
+                LaunchedEffect(foodSelectionMode) {
+                    if (!foodSelectionMode && navigation.value < 1f) delay(100)
+                    navigation.animateTo(
+                        if (foodSelectionMode) 0f else 1f,
+                        spring(dampingRatio = 1f, stiffness = 438.65f, visibilityThreshold = 0.001f),
+                    )
+                }
+                Box(contentAlignment = Alignment.BottomCenter) {
+                    if (navigation.value > 0f) {
+                        Box(Modifier.bottomBarMotion(navigation, slide = false)) {
+                            ScheduleBottomBar(
+                                selectedTab = if (draggingTab) selectedTab else pager.targetPage,
+                                onTabSelected = {
+                                    if (it != 0) {
+                                        selectedFoodIds = emptySet()
+                                        showDeleteSelectedConfirm = false
+                                    }
+                                    if (it != 1) assistantStatsDate = null
+                                    tabScope.launch { pager.animateScrollToPage(it) }
+                                    showDatePicker = false
+                                },
+                                backdrop = miuixBackdrop.takeIf { blurGlassSupported },
+                                addButton = {
+                                    LiquidAddButton(
+                                        onClick = {
+                                            addVm.setTargetDate(if (selectedTab == 0) selectedDate else LocalDate.now())
+                                            showAdd = true
+                                        },
+                                        backdrop = backdrop
+                                    )
+                                }
+                            )
                         }
-                        if (it != 1) assistantStatsDate = null
-                        selectedTab = it
-                        showDatePicker = false
-                    },
-                    liquidGlassBackdrop = backdrop,
-                    addButton = {
-                        LiquidAddButton(
-                            onClick = {
-                                addVm.setTargetDate(if (selectedTab == 0) selectedDate else LocalDate.now())
-                                showAdd = true
-                            },
-                            backdrop = backdrop
-                        )
                     }
-                )
+                    if (actions.value > 0f) {
+                        Box(
+                            Modifier.fillMaxWidth()
+                                .bottomBarMotion(actions, slide = true)
+                                .padding(bottom = floatingBarBottomPadding()),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            GlassActionBar(
+                                height = NavigationAddHeight,
+                                items = listOf(
+                                    GlassNavigationItem(AppSymbols.Delete, label = "删除"),
+                                    GlassNavigationItem(AppSymbols.Import, label = "再记一次"),
+                                ),
+                                onAction = { index ->
+                                    val ids = selectedFoodIds
+                                    if (foodSelectionMode && ids.isNotEmpty()) {
+                                        when (index) {
+                                            0 -> showDeleteSelectedConfirm = true
+                                            1 -> {
+                                                selectedFoodIds = emptySet()
+                                                todayVm.importSelected(ids)
+                                            }
+                                        }
+                                    }
+                                },
+                                backdrop = miuixBackdrop.takeIf { blurGlassSupported },
+                                defaultWindowInsetsPadding = false,
+                                contentColor = MiuixTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                }
             }
 
-            // Capture the scene once, before drawing the floating controls that consume it.
+            // Keep the header's sampling origin fixed while the pager moves. Assistant
+            // controls need a separate capture below the composer to avoid sampling themselves.
+            val assistantBackdrop = rememberMiuixLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
             val scene = Modifier.then(
-                if (blurGlassSupported) Modifier.miuixLayerBackdrop(miuixBackdrop).layerBackdrop(backdrop)
+                if (blurGlassSupported) Modifier.layerBackdrop(backdrop)
                 else Modifier,
             ).background(MiuixTheme.colorScheme.surface)
 
             @Composable
             fun GlassContentBox(content: @Composable () -> Unit) {
-                Box(Modifier.fillMaxSize().then(if (selectedTab == 2) Modifier else scene)) {
-                    CompositionLocalProvider(LocalGlassControlsBackdrop provides miuixBackdrop.takeIf { blurGlassSupported }) {
+                val pagerLayer = if (blurGlassSupported) Modifier.miuixLayerBackdrop(miuixBackdrop) else Modifier
+                val controlsBackdrop = if (selectedTab == 2) assistantBackdrop else miuixBackdrop
+                Box(Modifier.fillMaxSize().then(pagerLayer).then(if (selectedTab == 2) Modifier else scene)) {
+                    CompositionLocalProvider(LocalGlassControlsBackdrop provides controlsBackdrop.takeIf { blurGlassSupported }) {
                         content()
                     }
                 }
@@ -646,62 +755,74 @@ fun FoodAppRoot() {
                     content = { padding ->
                         Box(modifier = Modifier.fillMaxSize()) {
                             GlassContentBox {
-                                when (selectedTab) {
-                                    0 -> TodayScreen(
-                                        viewModel = todayVm,
-                                        contentPadding = padding,
-                                        scrollBehavior = scrollBehavior,
-                                        listState = todayList,
-                                        addState = addState,
-                                        onCancelRecognition = addVm::cancelRecognition,
-                                        onRemovePendingDish = addVm::removeDish,
-                                        managementMode = false,
-                                        calendarExpanded = todayCalendarExpanded,
-                                        showDatePicker = showDatePicker,
-                                        palette = palette,
-                                        onShowDatePicker = { showDatePicker = true },
-                                        onDismissDatePicker = { showDatePicker = false },
-                                        selectionMode = foodSelectionMode,
-                                        selectedEntryIds = selectedFoodIds,
-                                        onSelectionChange = { selectedFoodIds = it },
-                                        showDeleteSelectionConfirm = showDeleteSelectedConfirm,
-                                        onDismissDeleteSelectionConfirm = { showDeleteSelectedConfirm = false },
-                                        onConfirmDeleteSelection = {
-                                            val ids = selectedFoodIds
-                                            showDeleteSelectedConfirm = false
-                                            selectedFoodIds = emptySet()
-                                            todayVm.deleteSelected(ids)
-                                        },
-                                        onAddClick = {
-                                            addVm.setTargetDate(selectedDate)
-                                            showAdd = true
-                                        },
-                                        cardCacheVersion = cardCacheVersion,
-                                    )
-                                    1 -> StatsScreen(
-                                        viewModel = statsVm,
-                                        contentPadding = padding,
-                                        scrollBehavior = scrollBehavior,
-                                        listState = statsList,
-                                        calendarExpanded = statsCalendarExpanded,
-                                        initialDay = assistantStatsDate,
-                                        palette = palette,
-                                    )
-                                    else -> AssistantScreen(
-                                        thread, addVm, planVm, appSettings, padding,
-                                        list = assistantList, covered = showAdd, scene = scene, inputBackdrop = backdrop,
-                                        headerScroll = scrollBehavior.nestedScrollConnection,
-                                        stats = statsVm,
-                                        onStats = { day, month ->
-                                            assistantStatsDate = day
-                                            statsCalendarExpanded = month
-                                            statsList.requestScrollToItem(0)
-                                            selectedTab = 1
-                                        },
-                                        onDishes = { session.openAssistantPage(context, null) },
-                                        onDetail = { session.openAssistantPage(context, it) },
-                                        onFood = { showAdd = true },
-                                    )
+                                HorizontalPager(
+                                    state = pager,
+                                    modifier = Modifier.fillMaxSize(),
+                                    userScrollEnabled = !foodSelectionMode && !showAdd && !showDatePicker &&
+                                        (pager.settledPage != 0 || selectedDate == LocalDate.now()),
+                                ) { page ->
+                                    when (page) {
+                                        0 -> TodayScreen(
+                                            viewModel = todayVm,
+                                            contentPadding = padding,
+                                            scrollBehavior = todayScroll,
+                                            listState = todayList,
+                                            addState = addState,
+                                            onCancelRecognition = addVm::cancelRecognition,
+                                            onRemovePendingDish = addVm::removeDish,
+                                            managementMode = false,
+                                            calendarExpanded = todayCalendarExpanded,
+                                            showDatePicker = showDatePicker,
+                                            palette = palette,
+                                            onShowDatePicker = { showDatePicker = true },
+                                            onDismissDatePicker = { showDatePicker = false },
+                                            selectionMode = foodSelectionMode,
+                                            selectedEntryIds = selectedFoodIds,
+                                            onSelectionChange = { selectedFoodIds = it },
+                                            showDeleteSelectionConfirm = showDeleteSelectedConfirm,
+                                            onDismissDeleteSelectionConfirm = { showDeleteSelectedConfirm = false },
+                                            onConfirmDeleteSelection = {
+                                                val ids = selectedFoodIds
+                                                showDeleteSelectedConfirm = false
+                                                selectedFoodIds = emptySet()
+                                                todayVm.deleteSelected(ids)
+                                            },
+                                            onAddClick = {
+                                                addVm.setTargetDate(selectedDate)
+                                                showAdd = true
+                                            },
+                                            cardCacheVersion = cardCacheVersion,
+                                        )
+                                        1 -> StatsScreen(
+                                            viewModel = statsVm,
+                                            contentPadding = padding,
+                                            scrollBehavior = statsScroll,
+                                            listState = statsList,
+                                            calendarExpanded = statsCalendarExpanded,
+                                            initialDay = assistantStatsDate,
+                                            palette = palette,
+                                        )
+                                        else -> AssistantScreen(
+                                            thread, addVm, planVm, appSettings, padding,
+                                            list = assistantList, covered = showAdd || selectedTab != 2,
+                                            scene = when {
+                                                selectedTab != 2 -> Modifier
+                                                blurGlassSupported -> Modifier.miuixLayerBackdrop(assistantBackdrop).then(scene)
+                                                else -> scene
+                                            },
+                                            headerScroll = assistantScroll.nestedScrollConnection,
+                                            stats = statsVm,
+                                            onStats = { day, month ->
+                                                assistantStatsDate = day
+                                                statsCalendarExpanded = month
+                                                statsList.requestScrollToItem(0)
+                                                tabScope.launch { pager.animateScrollToPage(1) }
+                                            },
+                                            onDishes = { session.openAssistantPage(context, null) },
+                                            onDetail = { session.openAssistantPage(context, it) },
+                                            onFood = { showAdd = true },
+                                        )
+                                    }
                                 }
                             }
                     var sheetContentBackdrop by remember { mutableStateOf<com.kyant.backdrop.Backdrop?>(null) }
@@ -782,4 +903,23 @@ fun FoodAppRoot() {
             }
         }
     }
+}
+
+// Keep the shadow inside the same layer even when alpha reaches 1 and blur ends.
+private fun Modifier.bottomBarMotion(
+    animation: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
+    slide: Boolean,
+) = graphicsLayer {
+    val progress = animation.value.coerceIn(0f, 1f)
+    outsets = LayerOutsets(all = 24.dp)
+    compositingStrategy = CompositingStrategy.Offscreen
+    alpha = progress
+    if (slide) {
+        translationY = (1f - progress) * 15.dp.toPx()
+    } else {
+        scaleX = 0.6f + 0.4f * progress
+        scaleY = scaleX
+    }
+    val blur = (1f - progress) * 18.dp.toPx()
+    renderEffect = if (blur > 0.5f) BlurEffect(blur, blur, TileMode.Decal) else null
 }

@@ -1,5 +1,7 @@
 package com.click.lightmemo.ui.screens
 
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import com.click.lightmemo.ui.components.rememberBoundTextFieldState
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -55,7 +57,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -92,6 +93,7 @@ import top.yukonga.miuix.kmp.basic.SmallTitle
 import com.click.lightmemo.ui.components.GlassTabs
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.preference.TextFieldPreference
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -191,26 +193,26 @@ fun ApiConfigurationScreen(
     val saving by viewModel.savingPreset.collectAsState()
     AiSettingsList(contentPadding, scrollBehavior, listState) {
         item {
-            Column {
-                SmallTitle(
-                    text = "配置名称",
-                    modifier = Modifier.offset(x = (-16).dp),
+            Spacer(Modifier.height(16.dp))
+            ConnectionSettingsCard {
+                TextFieldPreference(
+                    state = rememberBoundTextFieldState(presetName, { presetName = it }),
+                    title = "配置名称",
+                    placeholder = "请输入配置名称",
                 )
-                Spacer(Modifier.height(TitleToFieldSpacing))
-                TextField(
-                    value = presetName,
-                    onValueChange = { value ->
-                        presetName = value
-                    },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                ApiConnectionFields(
+                    baseUrl, apiKey, model,
+                    onBaseUrlChange = { baseUrl = it },
+                    onApiKeyChange = { apiKey = it },
+                    onModelChange = { model = it },
                 )
-
-                Spacer(Modifier.height(FieldToTitleSpacing))
-                ApiConnectionFields(baseUrl, apiKey, model,
-                    onBaseUrlChange = { baseUrl = it }, onApiKeyChange = { apiKey = it }, onModelChange = { model = it })
-
-                Spacer(Modifier.height(20.dp))
+            }
+        }
+        item {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 Button(
                     onClick = {
                         viewModel.savePreset(
@@ -225,7 +227,6 @@ fun ApiConfigurationScreen(
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColorsPrimary(),
                 ) { Text(if (saving) "保存中…" else "保存配置") }
-                Spacer(Modifier.height(12.dp))
                 Button(
                     onClick = { viewModel.deleteActivePreset(onDeleted) },
                     enabled = settings.apiPresets.size > 1 && !saving,
@@ -439,9 +440,13 @@ private fun InputDialogPreferenceRow(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             TextField(
-                value = draft,
-                onValueChange = { text -> draft = text.filter { it.isDigit() } },
-                singleLine = true,
+                state = rememberBoundTextFieldState(draft, { draft = it }),
+                inputTransformation = {
+                    for (i in length - 1 downTo 0) {
+                        if (!asCharSequence()[i].isDigit()) replace(i, i + 1, "")
+                    }
+                },
+                lineLimits = TextFieldLineLimits.SingleLine,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -1603,7 +1608,7 @@ private fun DailyTargetField(
             show = showDialog, onDismissRequest = { showDialog = false },
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextField(value = draft, onValueChange = { draft = it }, label = unit, singleLine = true,
+                TextField(state = rememberBoundTextFieldState(draft, { draft = it }), label = unit, lineLimits = TextFieldLineLimits.SingleLine,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
                 PlanButton("确定", { parsed?.let(onValueChange); showDialog = false },
                     enabled = parsed != null, primary = true)
@@ -1627,12 +1632,20 @@ internal fun ApiConnectionFields(
     onBaseUrlChange: (String) -> Unit, onApiKeyChange: (String) -> Unit, onModelChange: (String) -> Unit,
     enabled: Boolean = true,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        TextField(value = baseUrl, onValueChange = onBaseUrlChange, label = "服务地址 / Base URL",
-            singleLine = true, enabled = enabled, modifier = Modifier.fillMaxWidth())
-        TextField(value = apiKey, onValueChange = onApiKeyChange, label = "API Key",
-            singleLine = true, enabled = enabled, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-        TextField(value = model, onValueChange = onModelChange, label = "模型名",
-            singleLine = true, enabled = enabled, modifier = Modifier.fillMaxWidth())
+    Column {
+        TextFieldPreference(
+            state = rememberBoundTextFieldState(baseUrl, onBaseUrlChange),
+            title = "服务地址",
+            placeholder = "Base URL",
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+            enabled = enabled,
+        )
+        CredentialPreference("API Key", "请输入 API Key", apiKey, onApiKeyChange, enabled)
+        TextFieldPreference(
+            state = rememberBoundTextFieldState(model, onModelChange),
+            title = "模型名",
+            placeholder = "请输入模型名",
+            enabled = enabled,
+        )
     }
 }

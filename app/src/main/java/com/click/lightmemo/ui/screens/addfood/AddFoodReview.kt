@@ -1,5 +1,7 @@
 package com.click.lightmemo.ui.screens
 
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import com.click.lightmemo.ui.components.rememberBoundTextFieldState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -109,10 +111,9 @@ internal fun ReviewContent(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             TextField(
-                value = replacementName,
-                onValueChange = { replacementName = it },
+                state = rememberBoundTextFieldState(replacementName, { replacementName = it }),
                 label = "菜品名称",
-                singleLine = true,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 colors = dialogFieldColors(),
                 modifier = Modifier.fillMaxWidth(),
             )

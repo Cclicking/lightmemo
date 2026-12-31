@@ -1,5 +1,7 @@
 package com.click.lightmemo.ui.screens
 
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import com.click.lightmemo.ui.components.rememberBoundTextFieldState
 import com.click.lightmemo.ui.components.AppSymbols
 import androidx.compose.animation.*
 import androidx.compose.animation.core.MutableTransitionState
@@ -21,10 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
@@ -91,24 +90,15 @@ internal fun AssistantChatInput(
         else -> MiuixTheme.textStyles.main
     }
     // A repeated example should also reset a manually moved cursor.
-    var editor by remember(selectionRevision) {
-        mutableStateOf(TextFieldValue(input, TextRange(input.length)))
-    }
-    val value = if (editor.text == input) editor else TextFieldValue(input, TextRange(input.length))
-    androidx.compose.runtime.SideEffect { editor = value }
+    val editor = rememberBoundTextFieldState(input, onInputChange, selectionRevision)
     Box {
         TextField(
-            value = value,
-            onValueChange = { next ->
-                editor = next
-                if (next.text != input) onInputChange(next.text)
-            },
+            state = editor,
             label = if (capsule) "" else label,
             useLabelAsPlaceholder = true,
             enabled = enabled || onStop != null,
             readOnly = onStop != null,
-            singleLine = false,
-            maxLines = 3,
+            lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 3),
             insideMargin = if (capsule) androidx.compose.ui.unit.DpSize(16.dp, 8.dp) else top.yukonga.miuix.kmp.basic.TextFieldDefaults.InsideMargin,
             colors = if (glass) top.yukonga.miuix.kmp.basic.TextFieldDefaults.textFieldColors(
                 backgroundColor = Color.Transparent, borderColor = Color.Transparent,
@@ -117,7 +107,7 @@ internal fun AssistantChatInput(
             textStyle = inputStyle,
             cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-            keyboardActions = KeyboardActions(onSend = { if (canSend) onSend() }),
+            onKeyboardAction = { if (canSend) onSend() },
             trailingIcon = if (input.isBlank() && !floating && onStop == null) null else ({
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     beforeSend?.invoke()

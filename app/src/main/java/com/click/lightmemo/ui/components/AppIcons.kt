@@ -4,7 +4,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 
 internal object AppIcons {
     val stats: ImageVector get() = AppSymbols.Years
-    val assistant: ImageVector get() = AppSymbols.Messages
+    val assistant: ImageVector get() = AppSymbols.MessagesFill
     val recommend: ImageVector get() = AppSymbols.Album
     val settings: ImageVector get() = AppSymbols.Settings
 

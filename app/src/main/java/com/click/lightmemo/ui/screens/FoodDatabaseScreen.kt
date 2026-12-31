@@ -1,5 +1,12 @@
 package com.click.lightmemo.ui.screens
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.click.lightmemo.ui.components.glassControlsMaterialEnabled
+import top.yukonga.miuix.kmp.glass.GlassSearchOverlay
+import top.yukonga.miuix.kmp.glass.GlassSearchOverlayDefaults
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,10 +21,8 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,8 +39,6 @@ import com.click.lightmemo.ui.utils.overScrollVertical
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.InputField
-import top.yukonga.miuix.kmp.basic.SearchBar
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.preference.ArrowPreference
@@ -44,19 +47,53 @@ private val databaseSources = listOf("全部离线食物", "中国食物成分�
 private const val DatabaseResultLimit = 120
 
 @Composable
+internal fun FoodDatabaseSearchOverlay(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    sourceIndex: Int,
+    onSourceChange: (Int) -> Unit,
+) {
+    val results = rememberLazyListState()
+    val bars = WindowInsets.systemBars.asPaddingValues()
+    GlassSearchOverlay(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        label = "搜索食物",
+        blurEnabled = glassControlsMaterialEnabled(),
+        scrollOffset = {
+            if (results.firstVisibleItemIndex > 0) results.layoutInfo.viewportSize.height.toFloat()
+            else results.firstVisibleItemScrollOffset.toFloat()
+        },
+    ) { query ->
+        LaunchedEffect(query, sourceIndex) { results.scrollToItem(0) }
+        FoodDatabaseScreen(
+            contentPadding = PaddingValues(
+                top = bars.calculateTopPadding() + GlassSearchOverlayDefaults.BarHeight +
+                    GlassSearchOverlayDefaults.VerticalPadding * 2,
+                bottom = bars.calculateBottomPadding(),
+            ),
+            scrollBehavior = null,
+            listState = results,
+            sourceIndex = sourceIndex,
+            onSourceChange = onSourceChange,
+            query = query,
+        )
+    }
+}
+
+@Composable
 fun FoodDatabaseScreen(
     contentPadding: PaddingValues,
     scrollBehavior: ScrollBehavior?,
     listState: LazyListState,
-    searchVisible: Boolean = false,
-    onSearchVisibleChange: (Boolean) -> Unit = {},
+    sourceIndex: Int,
+    onSourceChange: (Int) -> Unit,
+    query: String = "",
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val database = remember {
         (context.applicationContext as FoodApp).nutritionDatabase
     }
-    var query by rememberSaveable { mutableStateOf("") }
-    var sourceIndex by rememberSaveable { mutableIntStateOf(0) }
     var foods by remember { mutableStateOf<List<NutritionReference>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -108,30 +145,6 @@ fun FoodDatabaseScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (searchVisible) {
-            item {
-                Spacer(Modifier.height(8.dp))
-            }
-            item {
-                SearchBar(
-                    modifier = Modifier.fillMaxWidth(),
-                    inputField = {
-                        InputField(
-                            query = query,
-                            onQueryChange = { query = it },
-                            onSearch = {},
-                            expanded = searchVisible,
-                            onExpandedChange = onSearchVisibleChange,
-                            label = "搜索食物",
-                        )
-                    },
-                    expanded = searchVisible,
-                    onExpandedChange = onSearchVisibleChange,
-                    content = {},
-                )
-            }
-        }
-
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -142,7 +155,7 @@ fun FoodDatabaseScreen(
                     title = "数据源",
                     items = databaseSources,
                     selectedIndex = sourceIndex,
-                    onSelectedIndexChange = { sourceIndex = it },
+                    onSelectedIndexChange = onSourceChange,
                 )
             }
         }

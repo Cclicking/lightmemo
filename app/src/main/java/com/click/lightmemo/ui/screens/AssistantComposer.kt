@@ -34,10 +34,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.click.lightmemo.ui.basic.fadeOnPress
 import com.click.lightmemo.ui.components.AppSymbols
-import com.click.lightmemo.ui.components.navigationGlass
-import com.kyant.backdrop.Backdrop
-import com.kyant.capsule.ContinuousCapsule
-import com.click.lightmemo.ui.components.NavigationAddSize
+import com.click.lightmemo.ui.components.LocalGlassControlsBackdrop
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.ui.draw.clip
+import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
+import top.yukonga.miuix.kmp.glass.glassPanel
+import top.yukonga.miuix.kmp.material.GlassShadows
+import top.yukonga.miuix.kmp.material.GlassShape
+
+import com.click.lightmemo.ui.components.NavigationAddWidth
 import com.click.lightmemo.ui.components.NavigationGap
 import com.click.lightmemo.ui.components.NavigationTabFraction
 import java.time.LocalTime
@@ -131,7 +137,7 @@ internal fun AssistantWelcome(enabled: Boolean, examples: WelcomeExamples, onExa
 
 @Composable
 internal fun AssistantComposer(
-    thread: AssistantThread, enabled: Boolean, focus: FocusRequester, backdrop: Backdrop, imeVisible: Boolean,
+    thread: AssistantThread, enabled: Boolean, focus: FocusRequester, imeVisible: Boolean,
     exampleRevision: Int,
     configured: Boolean, onDishes: () -> Unit, onStats: () -> Unit, onBrowse: () -> Unit, onPlan: () -> Unit,
     onSend: () -> Unit, onStop: (() -> Unit)?,
@@ -148,12 +154,14 @@ internal fun AssistantComposer(
     }
     BackHandler(menuOpen) { menuOpen = false }
     val rotation by animateFloatAsState(if (menuOpen) 45f else 0f, tween(200), label = "shortcutToggle")
+    val corner = CornerSize(50)
+    val shape = remember { GlassShape(corner, corner, corner, corner) }
     val tint = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.72f)
     BoxWithConstraints(
-        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp),
+        Modifier.fillMaxWidth().padding(top = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        val restingWidth = maxWidth * NavigationTabFraction + NavigationGap + NavigationAddSize
+        val restingWidth = maxWidth * NavigationTabFraction + NavigationGap + NavigationAddWidth
         val expandedWidth = maxWidth - 32.dp
         val width by animateDpAsState(
             if (focused || imeVisible || menuOpen) expandedWidth else minOf(restingWidth, expandedWidth),
@@ -208,7 +216,15 @@ internal fun AssistantComposer(
                     modifier = Modifier.onFocusChanged {
                         focused = it.isFocused
                         if (focused) menuOpen = false
-                    }.focusRequester(focus).navigationGlass(backdrop, ContinuousCapsule()),
+                    }.focusRequester(focus).glassPanel(
+                        backdrop = LocalGlassControlsBackdrop.current,
+                        shape = shape,
+                        material = GlassNavigationBarDefaults.material(),
+                        stroke = GlassNavigationBarDefaults.stroke(),
+                        shadow = GlassShadows.Float,
+                        shading = false,
+                        fallback = Modifier.clip(shape).background(MiuixTheme.colorScheme.surfaceContainer),
+                    ),
                     beforeSend = if (!showShortcuts) null else ({
                         val press = remember { MutableInteractionSource() }
                         Box(

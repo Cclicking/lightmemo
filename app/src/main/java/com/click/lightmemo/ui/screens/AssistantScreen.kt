@@ -16,6 +16,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.gestures.scrollBy
 import com.click.lightmemo.ui.components.AppSymbols
+import com.click.lightmemo.ui.components.NavigationGap
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import com.click.lightmemo.ui.components.LocalGlassControlsBackdrop
@@ -42,7 +43,7 @@ internal fun AssistantScreen(
     thread: AssistantThread, food: AddFoodViewModel, plan: TargetPlanViewModel,
     settings: AppSettings, padding: PaddingValues,
     list: LazyListState, covered: Boolean, onDishes: () -> Unit, onDetail: (PlanPage) -> Unit, onFood: () -> Unit,
-    inputBackdrop: com.kyant.backdrop.Backdrop,
+
     stats: StatsViewModel,
     onStats: (Long, Boolean) -> Unit,
     scene: Modifier = Modifier,
@@ -81,7 +82,8 @@ internal fun AssistantScreen(
     val messageCount = count + if (sending || thread.querying) 1 else 0
     val tail = messageCount + 1
     val ime = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
-    val bottom = maxOf(padding.calculateBottomPadding(), ime)
+    // Follow the IME until the navigation bar takes over, including each gap before comparing.
+    val bottom = maxOf(padding.calculateBottomPadding() + NavigationGap, ime + 16.dp)
     val density = LocalDensity.current
     var composerHeight by remember { mutableStateOf(0.dp) }
     var noticeHeight by remember { mutableStateOf(0.dp) }
@@ -419,7 +421,7 @@ internal fun AssistantScreen(
             composerHeight = with(density) { it.height.toDp() }
         }) {
             AssistantComposer(
-                thread, !locked, focus, inputBackdrop, imeVisible = ime > 0.dp, exampleRevision = exampleRevision,
+                thread, !locked, focus, imeVisible = ime > 0.dp, exampleRevision = exampleRevision,
                 configured = configured, onDishes = { send("吃什么") }, onStats = { send("统计") },
                 onBrowse = { dismissInput(); CalorieTargetActivity.browse(context) },
                 onPlan = {

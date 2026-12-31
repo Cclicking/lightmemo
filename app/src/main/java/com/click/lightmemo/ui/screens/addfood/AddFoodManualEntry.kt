@@ -1,5 +1,7 @@
 package com.click.lightmemo.ui.screens
 
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import com.click.lightmemo.ui.components.rememberBoundTextFieldState
 import com.click.lightmemo.ui.components.AppSymbols
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -98,10 +100,9 @@ internal fun ManualEntryContent(
         if (recognizing) RecognitionStatusCard(recognitionStage, onCancelRecognition)
 
         TextField(
-            value = name,
-            onValueChange = { name = it },
+            state = rememberBoundTextFieldState(name, { name = it }),
             label = "食物名称",
-            singleLine = true,
+            lineLimits = TextFieldLineLimits.SingleLine,
             colors = sheetFieldColors(),
             modifier = Modifier.fillMaxWidth(),
         )

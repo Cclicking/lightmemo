@@ -1,5 +1,7 @@
 package com.click.lightmemo.ui.screens
 
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import com.click.lightmemo.ui.components.rememberBoundTextFieldState
 import com.click.lightmemo.ui.components.AppSymbols
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -250,8 +252,8 @@ internal fun TargetCalendar(
 
 @Composable
 internal fun PlanPasteField(text: String, error: String?, onChange: (String) -> Unit, onPreview: () -> Unit) {
-    TextField(value = text, onValueChange = onChange, label = "JSON 或 Markdown 代码块",
-        useLabelAsPlaceholder = true, singleLine = false, minLines = 6, maxLines = 12,
+    TextField(state = rememberBoundTextFieldState(text, onChange), label = "JSON 或 Markdown 代码块",
+        useLabelAsPlaceholder = true, lineLimits = TextFieldLineLimits.MultiLine(6, 12),
         modifier = Modifier.fillMaxWidth())
     error?.let { PlanNote(it, error = true) }
     PlanButton("预览计划", onPreview, primary = true, enabled = text.isNotBlank())
@@ -344,8 +346,8 @@ internal fun EditTargetPlanDay(
         Text(date.shortDate(true), style = MiuixTheme.textStyles.subtitle)
         DailyTargetFields(draft, enabled = !busy, allowDecimals = true, onChange = ::updateTargets)
     }
-    TextField(value = label, onValueChange = { label = it }, label = "标签",
-        singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth())
+    TextField(state = rememberBoundTextFieldState(label, { label = it }), label = "标签",
+        lineLimits = TextFieldLineLimits.SingleLine, enabled = !busy, modifier = Modifier.fillMaxWidth())
     val reuseTitle = stringResource(R.string.target_plan_reuse)
     PlanTextButton(reuseTitle, {
         focusManager.clearFocus()
