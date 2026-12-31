@@ -1,5 +1,8 @@
 package com.click.lightmemo.widget
 
+import androidx.compose.foundation.layout.offset
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.Intent
@@ -79,6 +82,17 @@ class WidgetSettingsActivity : SecondarySettingsActivity() {
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            item {
+                Card(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
+                    ArrowPreference(
+                        title = "澎湃 OS 小组件",
+                        summary = "预览并添加到桌面",
+                        onClick = {
+                            startActivity(Intent(this@WidgetSettingsActivity, HyperWidgetActivity::class.java))
+                        },
+                    )
+                }
+            }
             if (instances.isEmpty()) {
                 item {
                     Card(
@@ -92,17 +106,26 @@ class WidgetSettingsActivity : SecondarySettingsActivity() {
                     }
                 }
             }
-            instances.forEach { (id, kind) ->
-                item(key = id) {
-                    val sameKind = instances.filter { it.second == kind }
-                    val title = if (sameKind.size > 1) "${kind.title} · ${sameKind.indexOfFirst { it.first == id } + 1}" else kind.title
-                    Card(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp,
-                        onClick = {
-                            startActivity(Intent(this@WidgetSettingsActivity, WidgetEditActivity::class.java)
-                                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
-                        }) {
-                        BasicComponent(title = title)
-                        WidgetInstancePreview(id, kind, settings, totals, revision)
+            listOf(true, false).forEach { hyper ->
+                val group = instances.filter { it.hyper == hyper }
+                group.forEachIndexed { index, (id, kind) ->
+                    item(key = id) {
+                        if (index == 0) {
+                            SmallTitle(
+                                text = if (hyper) "澎湃小组件" else "原生小组件",
+                                modifier = Modifier.offset(x = (-16).dp),
+                            )
+                        }
+                        val sameKind = group.filter { it.kind == kind }
+                        val title = if (sameKind.size > 1) "${kind.title} · ${sameKind.indexOfFirst { it.id == id } + 1}" else kind.title
+                        Card(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp,
+                            onClick = {
+                                startActivity(Intent(this@WidgetSettingsActivity, WidgetEditActivity::class.java)
+                                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
+                            }) {
+                            BasicComponent(title = title)
+                            WidgetInstancePreview(id, kind, settings, totals, revision, hyper = hyper)
+                        }
                     }
                 }
             }
@@ -153,11 +176,14 @@ class WidgetEditActivity : SecondarySettingsActivity() {
             logs.groupBy { it.dateEpochDay }.mapValues { (_, entries) -> entries.fold(Nutrition()) { total, entry -> total + entry.nutrition } }
         }
         var savedRevision by remember { mutableIntStateOf(0) }
+        val hyper = remember(id, kind) {
+            AppWidgetManager.getInstance(this).getAppWidgetInfo(id)?.provider?.className == kind.hyperProvider.name
+        }
         var radius by remember(id, savedRevision) {
-            mutableFloatStateOf(preferences.cornerRadius(id, kind))
+            mutableFloatStateOf(preferences.cornerRadius(id, kind, hyper))
         }
         var marginPreset by remember(id, savedRevision) {
-            mutableStateOf(preferences.marginPreset(id))
+            mutableStateOf(preferences.marginPreset(id, hyper))
         }
         var marginTop by remember(id, savedRevision) {
             mutableFloatStateOf(preferences.marginTop(id).toFloat())
@@ -171,6 +197,7 @@ class WidgetEditActivity : SecondarySettingsActivity() {
         }
 
         fun saveAndUpdate() {
+            if (hyper) return
             preferences.setCornerRadius(id, radius)
             if (marginPreset == WidgetMarginPreset.CUSTOM) {
                 preferences.setMargins(id, marginTop.roundToInt(), marginBottom.roundToInt())
@@ -195,7 +222,11 @@ class WidgetEditActivity : SecondarySettingsActivity() {
         ) {
             item {
                 WidgetInstancePreview(id, kind, settings, totals, savedRevision,
-                    WidgetAppearance(radius, marginPreset, marginTop.roundToInt(), marginBottom.roundToInt()))
+                    appearance = if (hyper) null else WidgetAppearance(
+                        radius, marginPreset, marginTop.roundToInt(), marginBottom.roundToInt()),
+                    hyper = hyper,
+                    showBackdrop = false,
+                )
             }
             item {
                 Card(
@@ -228,82 +259,84 @@ class WidgetEditActivity : SecondarySettingsActivity() {
                     }
                 }
             }
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 20.dp,
-                    insideMargin = PaddingValues(0.dp),
-                ) {
-                    BasicComponent(
-                        title = "圆角大小",
-                        endActions = {
-                            Text(
-                                text = "${radius.roundToInt()}",
-                                fontSize = 16.sp,
-                                color = MiuixTheme.colorScheme.primary,
-                            )
-                        },
-                    )
-                    Slider(
-                        value = radius,
-                        onValueChange = { radius = it },
-                        onValueChangeFinished = {
-                            preferences.setCornerRadius(id, radius)
-                            updateWidget()
-                        },
-                        valueRange = WidgetPreferences.MIN_RADIUS_DP..WidgetPreferences.MAX_RADIUS_DP,
-                        steps = 47,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                    )
-                }
-            }
-            item {
-                Card(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
-                    DropdownPref(
-                        title = "边距预设",
-                        items = WidgetMarginPreset.entries.map { it.title },
-                        selectedIndex = marginPreset.ordinal,
-                        onSelectedIndexChange = { index ->
-                            val preset = WidgetMarginPreset.entries.getOrNull(index)
-                            if (preset != null) {
-                                preferences.setMarginPreset(id, preset)
-                                marginPreset = preset
-                                if (preset.topDp != null && preset.bottomDp != null) {
-                                    marginTop = preset.topDp.toFloat()
-                                    marginBottom = preset.bottomDp.toFloat()
-                                }
-                                savedRevision++
-                                updateWidget()
-                            }
-                        },
-                    )
-                }
-            }
-            if (marginPreset == WidgetMarginPreset.CUSTOM) {
+            if (!hyper) {
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         cornerRadius = 20.dp,
                         insideMargin = PaddingValues(0.dp),
                     ) {
-                        MarginSlider(
-                            title = "顶部外边距",
-                            value = marginTop,
-                            onValueChange = { marginTop = it },
-                            onValueChangeFinished = {
-                                preferences.setMargins(id, marginTop.roundToInt(), marginBottom.roundToInt())
-                                updateWidget()
+                        BasicComponent(
+                            title = "圆角大小",
+                            endActions = {
+                                Text(
+                                    text = "${radius.roundToInt()}",
+                                    fontSize = 16.sp,
+                                    color = MiuixTheme.colorScheme.primary,
+                                )
                             },
                         )
-                        MarginSlider(
-                            title = "底部外边距",
-                            value = marginBottom,
-                            onValueChange = { marginBottom = it },
+                        Slider(
+                            value = radius,
+                            onValueChange = { radius = it },
                             onValueChangeFinished = {
-                                preferences.setMargins(id, marginTop.roundToInt(), marginBottom.roundToInt())
+                                preferences.setCornerRadius(id, radius)
                                 updateWidget()
                             },
+                            valueRange = WidgetPreferences.MIN_RADIUS_DP..WidgetPreferences.MAX_RADIUS_DP,
+                            steps = 47,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                         )
+                    }
+                }
+                item {
+                    Card(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
+                        DropdownPref(
+                            title = "边距预设",
+                            items = WidgetMarginPreset.entries.map { it.title },
+                            selectedIndex = marginPreset.ordinal,
+                            onSelectedIndexChange = { index ->
+                                val preset = WidgetMarginPreset.entries.getOrNull(index)
+                                if (preset != null) {
+                                    preferences.setMarginPreset(id, preset)
+                                    marginPreset = preset
+                                    if (preset.topDp != null && preset.bottomDp != null) {
+                                        marginTop = preset.topDp.toFloat()
+                                        marginBottom = preset.bottomDp.toFloat()
+                                    }
+                                    savedRevision++
+                                    updateWidget()
+                                }
+                            },
+                        )
+                    }
+                }
+                if (marginPreset == WidgetMarginPreset.CUSTOM) {
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            cornerRadius = 20.dp,
+                            insideMargin = PaddingValues(0.dp),
+                        ) {
+                            MarginSlider(
+                                title = "顶部外边距",
+                                value = marginTop,
+                                onValueChange = { marginTop = it },
+                                onValueChangeFinished = {
+                                    preferences.setMargins(id, marginTop.roundToInt(), marginBottom.roundToInt())
+                                    updateWidget()
+                                },
+                            )
+                            MarginSlider(
+                                title = "底部外边距",
+                                value = marginBottom,
+                                onValueChange = { marginBottom = it },
+                                onValueChangeFinished = {
+                                    preferences.setMargins(id, marginTop.roundToInt(), marginBottom.roundToInt())
+                                    updateWidget()
+                                },
+                            )
+                        }
                     }
                 }
             }

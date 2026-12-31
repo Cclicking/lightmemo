@@ -6,7 +6,10 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.health.READ_TOTAL_CALORIES_BURNED" />
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_HISTORY" />
+    <uses-permission android:name="com.miui.home.launcher.permission.INSTALL_WIDGET" />
     <queries>
+        <package android:name="com.miui.home" />
+        <package android:name="com.miui.securitycenter" />
         <package android:name="com.google.android.apps.healthdata" />
     </queries>
     <uses-permission android:name="android.permission.CAMERA" />
@@ -98,6 +101,8 @@
         <activity android:name=".ui.secondary.McpSettingsActivity" android:exported="false" />
         <activity android:name=".ui.secondary.PersonalFoodMemoryActivity" android:exported="false" />
         <activity android:name=".ui.secondary.FoodDatabaseActivity" android:exported="false" />
+        <meta-data android:name="miuiWidgetVersion" android:value="1" />
+        <activity android:name=".widget.HyperWidgetActivity" android:exported="false" />
         <activity android:name=".widget.WidgetSettingsActivity" android:exported="false" />
         <activity android:name=".widget.WidgetEditActivity" android:exported="true">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" /></intent-filter>
@@ -113,6 +118,21 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_streak_info" />
         </receiver>
+        <receiver android:name=".widget.HyperStreakWidget" android:exported="true" android:permission="android.permission.BIND_APPWIDGET" android:label="@string/widget_streak_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.CONFIGURATION_CHANGED" />
+                <action android:name="miui.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="miuiWidget" android:value="true" />
+            <meta-data android:name="miuiWidgetRefresh" android:value="exposure" />
+            <meta-data android:name="miuiWidgetRefreshMinInterval" android:value="10000" />
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/hyper_widget_streak_info" />
+        </receiver>
         <receiver android:name=".widget.IntakeWidget" android:exported="false" android:label="@string/widget_intake_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -123,6 +143,21 @@
                 <action android:name="android.intent.action.CONFIGURATION_CHANGED" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_intake_info" />
+        </receiver>
+        <receiver android:name=".widget.HyperIntakeWidget" android:exported="true" android:permission="android.permission.BIND_APPWIDGET" android:label="@string/widget_intake_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.CONFIGURATION_CHANGED" />
+                <action android:name="miui.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="miuiWidget" android:value="true" />
+            <meta-data android:name="miuiWidgetRefresh" android:value="exposure" />
+            <meta-data android:name="miuiWidgetRefreshMinInterval" android:value="10000" />
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/hyper_widget_intake_info" />
         </receiver>
         <receiver android:name=".widget.SuggestionWidget" android:exported="false" android:label="@string/widget_suggestion_name">
             <intent-filter>
@@ -135,6 +170,21 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_suggestion_info" />
         </receiver>
+        <receiver android:name=".widget.HyperSuggestionWidget" android:exported="true" android:permission="android.permission.BIND_APPWIDGET" android:label="@string/widget_suggestion_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.CONFIGURATION_CHANGED" />
+                <action android:name="miui.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="miuiWidget" android:value="true" />
+            <meta-data android:name="miuiWidgetRefresh" android:value="exposure" />
+            <meta-data android:name="miuiWidgetRefreshMinInterval" android:value="10000" />
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/hyper_widget_suggestion_info" />
+        </receiver>
         <receiver android:name=".widget.QuickWidget" android:exported="false" android:label="@string/widget_quick_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -145,6 +195,21 @@
                 <action android:name="android.intent.action.CONFIGURATION_CHANGED" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_quick_info" />
+        </receiver>
+        <receiver android:name=".widget.HyperQuickWidget" android:exported="true" android:permission="android.permission.BIND_APPWIDGET" android:label="@string/widget_quick_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.CONFIGURATION_CHANGED" />
+                <action android:name="miui.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="miuiWidget" android:value="true" />
+            <meta-data android:name="miuiWidgetRefresh" android:value="exposure" />
+            <meta-data android:name="miuiWidgetRefreshMinInterval" android:value="10000" />
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/hyper_widget_quick_info" />
         </receiver>
         <activity android:name=".ui.secondary.AppearanceSettingsActivity" android:exported="false" />
         <activity android:name=".ui.secondary.PermissionManagementActivity" android:exported="false" />

@@ -18,8 +18,8 @@ class WidgetPreviewSizeTest {
         val options = Bundle().apply {
             putParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, arrayListOf(portrait, landscape))
         }
-        assertEquals(portrait, widgetPreviewSize(options, WidgetKind.INTAKE, landscape = false))
-        assertEquals(landscape, widgetPreviewSize(options, WidgetKind.INTAKE, landscape = true))
+        assertEquals(portrait, widgetPreviewSize(options, WidgetKind.INTAKE, landscape = false, density = 3f))
+        assertEquals(landscape, widgetPreviewSize(options, WidgetKind.INTAKE, landscape = true, density = 3f))
     }
 
     @Test fun legacySizeRangesDoNotProduceAnArtificialSquare() {
@@ -29,12 +29,12 @@ class WidgetPreviewSizeTest {
             putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 146)
             putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 285)
         }
-        assertEquals(SizeF(146f, 285f), widgetPreviewSize(options, WidgetKind.INTAKE, landscape = false))
-        assertEquals(SizeF(285f, 146f), widgetPreviewSize(options, WidgetKind.INTAKE, landscape = true))
+        assertEquals(SizeF(146f, 285f), widgetPreviewSize(options, WidgetKind.INTAKE, landscape = false, density = 3f))
+        assertEquals(SizeF(285f, 146f), widgetPreviewSize(options, WidgetKind.INTAKE, landscape = true, density = 3f))
     }
 
-    @Test fun missingOptionsUseTheWidgetsActualShape() {
-        assertEquals(SizeF(180f, 180f), widgetPreviewSize(Bundle(), WidgetKind.INTAKE, landscape = false))
-        assertEquals(SizeF(180f, 90f), widgetPreviewSize(Bundle(), WidgetKind.QUICK, landscape = false))
+    @Test fun missingOptionsReserveTheNativeOuterInsets() {
+        assertEquals(SizeF(180f, 206f), widgetPreviewSize(Bundle(), WidgetKind.INTAKE, landscape = false, density = 3f))
+        assertEquals(SizeF(180f, 103f), widgetPreviewSize(Bundle(), WidgetKind.QUICK, landscape = false, density = 3f))
     }
 }

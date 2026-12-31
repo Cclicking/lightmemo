@@ -40,17 +40,17 @@ class WidgetPreferences(context: Context) {
         store.edit().putString("$id.action.$slot", action.name).apply()
     }
 
-    fun cornerRadius(id: Int, kind: WidgetKind): Float = store
-        .getFloat("$id.cornerRadius", kind.defaultCornerRadiusDp)
+    fun cornerRadius(id: Int, kind: WidgetKind, hyper: Boolean): Float = store
+        .getFloat("$id.cornerRadius", if (hyper) 0f else kind.defaultCornerRadiusDp)
         .coerceIn(MIN_RADIUS_DP, MAX_RADIUS_DP)
 
     fun setCornerRadius(id: Int, radiusDp: Float) {
         store.edit().putFloat("$id.cornerRadius", radiusDp.coerceIn(MIN_RADIUS_DP, MAX_RADIUS_DP)).apply()
     }
 
-    fun marginPreset(id: Int): WidgetMarginPreset = WidgetMarginPreset.entries.firstOrNull {
+    fun marginPreset(id: Int, hyper: Boolean): WidgetMarginPreset = WidgetMarginPreset.entries.firstOrNull {
         it.name == store.getString("$id.marginPreset", null)
-    } ?: WidgetMarginPreset.DESKTOP_4X6
+    } ?: if (hyper) WidgetMarginPreset.STANDARD else WidgetMarginPreset.DESKTOP_4X6
 
     fun setMarginPreset(id: Int, preset: WidgetMarginPreset) {
         val edit = store.edit().putString("$id.marginPreset", preset.name)

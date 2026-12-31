@@ -51,13 +51,14 @@ enum class WidgetKind(
     val title: String,
     val layout: Int,
     val provider: Class<out FoodWidgetProvider>,
+    val hyperProvider: Class<out FoodWidgetProvider>,
     val defaultAction: WidgetAction,
     val defaultCornerRadiusDp: Float,
 ) {
-    STREAK("连续记录 · 2×2", R.layout.widget_streak, StreakWidget::class.java, WidgetAction.STATS, WidgetPreferences.DEFAULT_CHART_RADIUS_DP),
-    INTAKE("今日摄入 · 2×2", R.layout.widget_intake, IntakeWidget::class.java, WidgetAction.TODAY, WidgetPreferences.DEFAULT_CHART_RADIUS_DP),
-    SUGGESTION("饮食建议 · 2×1", R.layout.widget_suggestion, SuggestionWidget::class.java, WidgetAction.RECOMMEND, WidgetPreferences.DEFAULT_STANDARD_RADIUS_DP),
-    QUICK("快捷记录 · 2×1", R.layout.widget_quick, QuickWidget::class.java, WidgetAction.CAMERA, WidgetPreferences.DEFAULT_STANDARD_RADIUS_DP),
+    STREAK("连续记录 · 2×2", R.layout.widget_streak, StreakWidget::class.java, HyperStreakWidget::class.java, WidgetAction.STATS, WidgetPreferences.DEFAULT_CHART_RADIUS_DP),
+    INTAKE("今日摄入 · 2×2", R.layout.widget_intake, IntakeWidget::class.java, HyperIntakeWidget::class.java, WidgetAction.TODAY, WidgetPreferences.DEFAULT_CHART_RADIUS_DP),
+    SUGGESTION("饮食建议 · 2×1", R.layout.widget_suggestion, SuggestionWidget::class.java, HyperSuggestionWidget::class.java, WidgetAction.RECOMMEND, WidgetPreferences.DEFAULT_STANDARD_RADIUS_DP),
+    QUICK("快捷记录 · 2×1", R.layout.widget_quick, QuickWidget::class.java, HyperQuickWidget::class.java, WidgetAction.CAMERA, WidgetPreferences.DEFAULT_STANDARD_RADIUS_DP),
 }
 
 internal data class WidgetAppearance(
@@ -68,9 +69,34 @@ internal data class WidgetAppearance(
 )
 
 class StreakWidget : FoodWidgetProvider()
+class HyperStreakWidget : HyperWidgetProvider()
 class IntakeWidget : FoodWidgetProvider()
+class HyperIntakeWidget : HyperWidgetProvider()
 class SuggestionWidget : FoodWidgetProvider()
+class HyperSuggestionWidget : HyperWidgetProvider()
 class QuickWidget : FoodWidgetProvider()
+class HyperQuickWidget : HyperWidgetProvider()
+
+internal data class WidgetInstance(val id: Int, val kind: WidgetKind, val hyper: Boolean)
+
+open class HyperWidgetProvider : FoodWidgetProvider() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != "miui.appwidget.action.APPWIDGET_UPDATE") {
+            super.onReceive(context, intent)
+            return
+        }
+        // One update covers all providers exposed together.
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastExposure >= 10_000L) {
+            lastExposure = now
+            update(context)
+        }
+    }
+
+    private companion object {
+        var lastExposure = -10_000L
+    }
+}
 
 open class FoodWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -90,7 +116,7 @@ open class FoodWidgetProvider : AppWidgetProvider() {
         update(context)
     }
 
-    private fun update(context: Context, refresh: Int? = null) {
+    protected fun update(context: Context, refresh: Int? = null) {
         val pending = goAsync()
         (context.applicationContext as FoodApp).appScope.launch {
             try { withTimeout(8_000) { FoodWidgets.updateAll(context, refresh) } }
@@ -108,21 +134,26 @@ object FoodWidgets {
     private val mutex = Mutex()
     private const val BASE_OUTER_TOP_PX = 36
     private const val BASE_OUTER_BOTTOM_PX = 42
+    internal const val DESKTOP_4X6_VERTICAL_PX = BASE_OUTER_TOP_PX + BASE_OUTER_BOTTOM_PX
 
-    fun instances(context: Context): List<Pair<Int, WidgetKind>> {
+    internal fun instances(context: Context): List<WidgetInstance> {
         val manager = AppWidgetManager.getInstance(context)
         return WidgetKind.entries.flatMap { kind ->
-            manager.getAppWidgetIds(ComponentName(context, kind.provider)).map { it to kind }
+            listOf(kind.provider, kind.hyperProvider).flatMap { provider ->
+                manager.getAppWidgetIds(ComponentName(context, provider)).map { id ->
+                    WidgetInstance(id, kind, provider == kind.hyperProvider)
+                }
+            }
         }
     }
 
     fun kindForId(context: Context, id: Int): WidgetKind? =
-        instances(context).firstOrNull { it.first == id }?.second
+        instances(context).firstOrNull { it.id == id }?.kind
             ?: AppWidgetManager.getInstance(context)
                 .getAppWidgetInfo(id)
                 ?.provider
                 ?.className
-                ?.let { providerName -> WidgetKind.entries.firstOrNull { it.provider.name == providerName } }
+                ?.let { providerName -> WidgetKind.entries.firstOrNull { it.provider.name == providerName || it.hyperProvider.name == providerName } }
 
     suspend fun updateAll(context: Context, refreshId: Int? = null) = mutex.withLock {
         val instances = instances(context)
@@ -139,7 +170,7 @@ object FoodWidgets {
         val candidates = recommendations(logs, settings, presets, total, feedback, today)
         val manager = AppWidgetManager.getInstance(context)
         val preferences = WidgetPreferences(context)
-        instances.forEach { (id, kind) ->
+        instances.forEach { (id, kind, hyper) ->
             var dish = preferences.dish(id, today.toEpochDay())
             if (kind == WidgetKind.SUGGESTION && (refreshId == id || candidates.none { it.preset.name == dish })) {
                 dish = RecommendationEngine.pick(candidates, listOfNotNull(dish))?.preset?.name ?: "打开饮食推荐"
@@ -153,7 +184,7 @@ object FoodWidgets {
                 val h = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, minHeight).coerceAtLeast(minHeight)
                 listOf(SizeF(w.toFloat(), h.toFloat()))
             }
-            val views = sizes.associateWith { size -> render(context, id, kind, size, settings, totals, total, today, dish.orEmpty()) }
+            val views = sizes.associateWith { size -> render(context, id, kind, size, settings, totals, total, today, dish.orEmpty(), hyper = hyper) }
             manager.updateAppWidget(id, if (views.size == 1) views.values.first() else RemoteViews(views))
         }
     }
@@ -180,26 +211,29 @@ object FoodWidgets {
 
     internal fun render(context: Context, id: Int, kind: WidgetKind, size: SizeF, settings: AppSettings,
         totals: Map<Long, Nutrition>, total: Nutrition, today: LocalDate, dish: String,
-        appearance: WidgetAppearance? = null): RemoteViews {
+        appearance: WidgetAppearance? = null, hyper: Boolean = false): RemoteViews {
         val todayTargets = settings.targetsForDate(today.toEpochDay())
         val views = RemoteViews(context.packageName, kind.layout)
         WidgetTextSizes.apply(views, kind)
         val preferences = WidgetPreferences(context)
         val density = context.resources.displayMetrics.density
         val cardWidth = size.width * density
-        val (marginTopPx, marginBottomPx) = when (appearance?.marginPreset ?: preferences.marginPreset(id)) {
+        val (marginTopPx, marginBottomPx) = when (appearance?.marginPreset ?: preferences.marginPreset(id, hyper)) {
             WidgetMarginPreset.DESKTOP_4X6 -> BASE_OUTER_TOP_PX to BASE_OUTER_BOTTOM_PX
             else -> ((appearance?.marginTopDp ?: preferences.marginTop(id)) * density).toInt() to
                 ((appearance?.marginBottomDp ?: preferences.marginBottom(id)) * density).toInt()
         }
         val cardHeight = (size.height * density - marginTopPx - marginBottomPx).toInt().coerceAtLeast(1)
         views.setViewPadding(R.id.widget_outer, 0, marginTopPx, 0, marginBottomPx)
+        // Resolve tint in the launcher even when cached RemoteViews are reapplied.
+        views.setColorStateList(R.id.widget_background, "setImageTintList",
+            if (kind == WidgetKind.QUICK) R.color.widget_quick else R.color.widget_surface)
         views.setImageViewBitmap(
             R.id.widget_background,
             roundedBackground(
                 width = cardWidth.toInt().coerceAtLeast(1),
                 height = cardHeight,
-                radius = (appearance?.cornerRadiusDp ?: preferences.cornerRadius(id, kind)) * density,
+                radius = (appearance?.cornerRadiusDp ?: preferences.cornerRadius(id, kind, hyper)) * density,
                 color = ContextCompat.getColor(
                     context,
                     if (kind == WidgetKind.QUICK) R.color.widget_quick else R.color.widget_surface,
@@ -258,6 +292,15 @@ object FoodWidgets {
                 views.setContentDescription(R.id.widget_root, "今日摄入 ${total.caloriesKcal.toInt()} 千卡，目标 ${todayTargets.calories.toInt()} 千卡，蛋白质 ${total.proteinG.toInt()} 克，碳水 ${total.carbsG.toInt()} 克，脂肪 ${total.fatG.toInt()} 克。${preferences.action(id, "body", kind.defaultAction).title}")
             }
             WidgetKind.SUGGESTION -> {
+                if (hyper) {
+                    // HyperOS already reserves space for its label outside the widget.
+                    val inset = (10 * density).toInt()
+                    views.setViewPadding(R.id.widget_root, inset, 0, inset, 0)
+                    views.setViewLayoutWidth(R.id.widget_refresh, 40f, TypedValue.COMPLEX_UNIT_DIP)
+                    // Offset the shared layout's 4dp translation while keeping the 40dp tap area.
+                    views.setViewPadding(R.id.widget_refresh, (4 * density).toInt(), 0, (12 * density).toInt(), 0)
+                    views.setTextViewTextSize(R.id.widget_value, TypedValue.COMPLEX_UNIT_SP, 17f)
+                }
                 views.setTextViewText(R.id.widget_value, dish)
                 click(R.id.widget_body, "body", kind.defaultAction)
                 if (preferences.action(id, "body", kind.defaultAction) == WidgetAction.RECOMMEND) {

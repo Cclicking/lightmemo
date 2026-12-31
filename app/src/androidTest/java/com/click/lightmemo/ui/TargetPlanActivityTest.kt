@@ -481,8 +481,7 @@ class TargetPlanActivityTest {
                             top.yukonga.miuix.kmp.basic.Scaffold {
                                 AssistantScreen(thread, viewModel(), viewModel(), settings,
                                     PaddingValues(vertical = 48.dp), rememberLazyListState(), covered = false,
-                                    stats = viewModel(), onStats = { _, _ -> }, onDishes = {}, onDetail = {}, onFood = { opened.set(true) },
-                                    inputBackdrop = com.kyant.backdrop.backdrops.rememberLayerBackdrop())
+                                    stats = viewModel(), onStats = { _, _ -> }, onDishes = {}, onDetail = {}, onFood = { opened.set(true) })
                             }
                         }
                     }
@@ -553,8 +552,7 @@ class TargetPlanActivityTest {
                         }
                         AssistantScreen(thread, viewModel(), viewModel(), settings,
                             PaddingValues(vertical = 48.dp), rememberLazyListState(), covered = false,
-                            stats = viewModel(), onStats = { _, _ -> }, onDishes = {}, onDetail = {}, onFood = {},
-                            inputBackdrop = com.kyant.backdrop.backdrops.rememberLayerBackdrop())
+                            stats = viewModel(), onStats = { _, _ -> }, onDishes = {}, onDetail = {}, onFood = {})
                     }
                 }
             }
@@ -605,8 +603,7 @@ class TargetPlanActivityTest {
                         }
                         AssistantScreen(thread, viewModel(), viewModel(), settings,
                             PaddingValues(vertical = 48.dp), rememberLazyListState(), covered = false,
-                            stats = viewModel(), onStats = { _, _ -> }, onDishes = {}, onDetail = {}, onFood = {},
-                            inputBackdrop = com.kyant.backdrop.backdrops.rememberLayerBackdrop())
+                            stats = viewModel(), onStats = { _, _ -> }, onDishes = {}, onDetail = {}, onFood = {})
                     }
                 }
             }

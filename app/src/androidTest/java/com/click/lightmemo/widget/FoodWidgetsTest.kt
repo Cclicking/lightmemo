@@ -35,6 +35,51 @@ class FoodWidgetsTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
 
+    @Test fun galleryShowsPreviewsAndManualFallbackOnOtherLaunchers() {
+        val home = android.content.Intent(android.content.Intent.ACTION_MAIN)
+            .addCategory(android.content.Intent.CATEGORY_HOME)
+        if (home.resolveActivity(context.packageManager)?.packageName == "com.miui.home") return
+        androidx.test.core.app.ActivityScenario.launch(HyperWidgetActivity::class.java).use {
+            val deadline = android.os.SystemClock.elapsedRealtime() + 8000
+            fun labels(node: android.view.accessibility.AccessibilityNodeInfo?): List<String> = buildList {
+                if (node == null) return@buildList
+                node.text?.let { add(it.toString()) }
+                node.contentDescription?.let { add(it.toString()) }
+                repeat(node.childCount) { addAll(labels(node.getChild(it))) }
+            }
+            var visible = emptyList<String>()
+            while (android.os.SystemClock.elapsedRealtime() < deadline) {
+                visible = labels(instrumentation.uiAutomation.rootInActiveWindow)
+                if (visible.any { "连续记录" in it } && visible.any { "手动添加步骤" in it }) return
+                android.os.SystemClock.sleep(150)
+            }
+            fail("Gallery or manual fallback missing: $visible")
+        }
+    }
+
+    @Test fun nativeAndHyperWidgetsResolveIndependently() {
+        val host = AppWidgetHost(context, 48691)
+        val manager = AppWidgetManager.getInstance(context)
+        instrumentation.uiAutomation.adoptShellPermissionIdentity("android.permission.BIND_APPWIDGET")
+        try {
+            for (kind in WidgetKind.entries) {
+                for (hyper in listOf(false, true)) {
+                    val provider = if (hyper) kind.hyperProvider else kind.provider
+                    val id = host.allocateAppWidgetId()
+                    assertTrue(manager.bindAppWidgetIdIfAllowed(id, ComponentName(context, provider)))
+                    assertEquals(kind, FoodWidgets.kindForId(context, id))
+                    val instance = FoodWidgets.instances(context).single { it.id == id }
+                    assertEquals(hyper, instance.hyper)
+                    val expected = if (hyper) WidgetMarginPreset.STANDARD else WidgetMarginPreset.DESKTOP_4X6
+                    assertEquals(expected, WidgetPreferences(context).marginPreset(id, hyper))
+                }
+            }
+        } finally {
+            host.deleteHost()
+            instrumentation.uiAutomation.dropShellPermissionIdentity()
+        }
+    }
+
     @Test fun systemHostCanBindAndRefreshOnlyRequestedSuggestion() = runBlocking {
         val host = AppWidgetHost(context, 48690)
         val manager = AppWidgetManager.getInstance(context)
