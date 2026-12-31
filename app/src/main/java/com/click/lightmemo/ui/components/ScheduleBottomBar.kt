@@ -62,6 +62,14 @@ internal fun floatingBarBottomPadding(): androidx.compose.ui.unit.Dp {
 }
 
 @Composable
+internal fun Modifier.floatingBarBackground(): Modifier {
+    val surface = MiuixTheme.colorScheme.surface
+    return drawBehind {
+        drawRect(Brush.verticalGradient(listOf(surface.copy(alpha = 0f), surface)))
+    }.padding(bottom = floatingBarBottomPadding())
+}
+
+@Composable
 internal fun ScheduleBottomBar(
     selectedTab: Int,
     onTabSelected: (Int) -> Unit,
@@ -77,16 +85,8 @@ internal fun ScheduleBottomBar(
     }
 
     val todayIcon = rememberTodayIcon()
-    val surface = MiuixTheme.colorScheme.surface
-    val bottomPadding = floatingBarBottomPadding()
-
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .drawBehind {
-                drawRect(Brush.verticalGradient(listOf(surface.copy(alpha = 0f), surface)))
-            }
-            .padding(bottom = bottomPadding),
+        modifier = Modifier.fillMaxWidth(),
         contentAlignment = Alignment.Center,
     ) {
         Row(

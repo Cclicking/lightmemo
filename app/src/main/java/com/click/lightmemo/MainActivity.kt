@@ -110,7 +110,10 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Row
 import top.yukonga.miuix.kmp.glass.GlassActionBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
-import com.click.lightmemo.ui.components.floatingBarBottomPadding
+import com.click.lightmemo.ui.components.floatingBarBackground
+import com.click.lightmemo.ui.components.floatingCapsuleShadow
+import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
+import androidx.compose.foundation.layout.widthIn
 import com.click.lightmemo.ui.components.NavigationAddHeight
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.animation.core.tween
@@ -324,6 +327,9 @@ fun FoodAppRoot() {
             val pager = rememberPagerState { AppTab.entries.size }
             val tabScope = rememberCoroutineScope()
             val selectedTab = pager.currentPage
+            fun navigateToTab(target: Int) {
+                tabScope.launch { pager.animateScrollToPage(target) }
+            }
             val draggingTab by pager.interactionSource.collectIsDraggedAsState()
             val menu = com.click.lightmemo.ui.screens.rememberConversationMenuState()
             var showAdd by rememberSaveable { mutableStateOf(false) }
@@ -384,11 +390,6 @@ fun FoodAppRoot() {
             val todayScroll = rememberSharedScrollBehavior()
             val statsScroll = rememberSharedScrollBehavior()
             val assistantScroll = rememberSharedScrollBehavior()
-            val scrollBehavior = when (selectedTab) {
-                0 -> todayScroll
-                1 -> statsScroll
-                else -> assistantScroll
-            }
             val assistantCompact by remember(assistantScroll) {
                 derivedStateOf { assistantScroll.state.collapsedFraction >= 0.45f }
             }
@@ -430,20 +431,25 @@ fun FoodAppRoot() {
                 showUpdateDialog = appUpdateState.available != null
             }
 
-            val largeTitle = when (selectedTab) {
-                0 -> when (selectedDate) {
-                    LocalDate.now() -> "今日"
-                    LocalDate.now().minusDays(1) -> "昨日"
-                    else -> "${selectedDate.monthValue}月${selectedDate.dayOfMonth}日"
-                }
-                else -> AppTab.entries[selectedTab].title
-            }
-            val compactTitle = AppTab.entries[selectedTab].title
-
             @Composable
-            fun MainTopBar() {
+            fun MainTopBar(selectedTab: Int, backdrop: com.kyant.backdrop.Backdrop) {
+                val scrollBehavior = when (selectedTab) {
+                    0 -> todayScroll
+                    1 -> statsScroll
+                    else -> assistantScroll
+                }
+                val largeTitle = when (selectedTab) {
+                    0 -> when (selectedDate) {
+                        LocalDate.now() -> "今日"
+                        LocalDate.now().minusDays(1) -> "昨日"
+                        else -> "${selectedDate.monthValue}月${selectedDate.dayOfMonth}日"
+                    }
+                    else -> AppTab.entries[selectedTab].title
+                }
+                val compactTitle = AppTab.entries[selectedTab].title
+
                 AnimatedContent(
-                    targetState = if (foodSelectionMode) selectedFoodIds.size else 0,
+                    targetState = if (selectedTab == 0 && foodSelectionMode) selectedFoodIds.size else 0,
                     contentKey = { it > 0 },
                     transitionSpec = { fadeIn(tween(200, delayMillis = 90)) togetherWith fadeOut(tween(90)) },
                     label = "FoodSelectionHeader",
@@ -604,7 +610,10 @@ fun FoodAppRoot() {
                         spring(dampingRatio = 1f, stiffness = 438.65f, visibilityThreshold = 0.001f),
                     )
                 }
-                Box(contentAlignment = Alignment.BottomCenter) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().floatingBarBackground().height(NavigationAddHeight),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
                     if (navigation.value > 0f) {
                         Box(Modifier.bottomBarMotion(navigation, slide = false)) {
                             ScheduleBottomBar(
@@ -615,7 +624,7 @@ fun FoodAppRoot() {
                                         showDeleteSelectedConfirm = false
                                     }
                                     if (it != 1) assistantStatsDate = null
-                                    tabScope.launch { pager.animateScrollToPage(it) }
+                                    navigateToTab(it)
                                     showDatePicker = false
                                 },
                                 backdrop = miuixBackdrop.takeIf { blurGlassSupported },
@@ -634,16 +643,21 @@ fun FoodAppRoot() {
                     if (actions.value > 0f) {
                         Box(
                             Modifier.fillMaxWidth()
-                                .bottomBarMotion(actions, slide = true)
-                                .padding(bottom = floatingBarBottomPadding()),
+                                .bottomBarMotion(actions, slide = true),
                             contentAlignment = Alignment.Center,
                         ) {
+                            val actionsList = listOf(
+                                GlassNavigationItem(AppSymbols.Delete, label = "删除"),
+                                GlassNavigationItem(AppSymbols.Import, label = "再记一次"),
+                            )
                             GlassActionBar(
+                                modifier = Modifier
+                                    .widthIn(max = GlassNavigationBarDefaults.maxWidth(actionsList.size))
+                                    .fillMaxWidth()
+                                    .floatingCapsuleShadow(),
+                                shadow = null,
                                 height = NavigationAddHeight,
-                                items = listOf(
-                                    GlassNavigationItem(AppSymbols.Delete, label = "删除"),
-                                    GlassNavigationItem(AppSymbols.Import, label = "再记一次"),
-                                ),
+                                items = actionsList,
                                 onAction = { index ->
                                     val ids = selectedFoodIds
                                     if (foodSelectionMode && ids.isNotEmpty()) {
@@ -665,21 +679,26 @@ fun FoodAppRoot() {
                 }
             }
 
-            // Keep the header's sampling origin fixed while the pager moves. Assistant
-            // controls need a separate capture below the composer to avoid sampling themselves.
-            val assistantBackdrop = rememberMiuixLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
-            val scene = Modifier.then(
-                if (blurGlassSupported) Modifier.layerBackdrop(backdrop)
-                else Modifier,
-            ).background(MiuixTheme.colorScheme.surface)
-
+            // Capture the full pager for fixed controls and each page separately for its header.
             @Composable
-            fun GlassContentBox(content: @Composable () -> Unit) {
-                val pagerLayer = if (blurGlassSupported) Modifier.miuixLayerBackdrop(miuixBackdrop) else Modifier
-                val controlsBackdrop = if (selectedTab == 2) assistantBackdrop else miuixBackdrop
-                Box(Modifier.fillMaxSize().then(pagerLayer).then(if (selectedTab == 2) Modifier else scene)) {
-                    CompositionLocalProvider(LocalGlassControlsBackdrop provides controlsBackdrop.takeIf { blurGlassSupported }) {
-                        content()
+            fun PageFrame(page: Int, bottom: PaddingValues, content: @Composable (PaddingValues, Modifier) -> Unit) {
+                val headerBackdrop = rememberLayerBackdrop()
+                val controls = rememberMiuixLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
+                val scene = if (blurGlassSupported) {
+                    Modifier.miuixLayerBackdrop(controls).layerBackdrop(headerBackdrop)
+                } else Modifier
+                CompositionLocalProvider(LocalGlassControlsBackdrop provides controls.takeIf { blurGlassSupported }) {
+                    Scaffold(
+                        modifier = Modifier.fillMaxSize(),
+                        topBar = { MainTopBar(page, headerBackdrop) },
+                    ) { insets ->
+                        val padding = PaddingValues(
+                            top = insets.calculateTopPadding(),
+                            bottom = bottom.calculateBottomPadding(),
+                        )
+                        Box(Modifier.fillMaxSize().then(if (page == 2) Modifier else scene)) {
+                            content(padding, if (page == 2) scene else Modifier)
+                        }
                     }
                 }
             }
@@ -750,78 +769,78 @@ fun FoodAppRoot() {
             Box(modifier = Modifier.fillMaxSize()) {
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
-                    topBar = { key(selectedTab) { MainTopBar() } },
                     bottomBar = { MainBottomBar() },
-                    content = { padding ->
+                    content = { bottom ->
                         Box(modifier = Modifier.fillMaxSize()) {
-                            GlassContentBox {
+                            val capture = if (blurGlassSupported) {
+                                Modifier.miuixLayerBackdrop(miuixBackdrop).layerBackdrop(backdrop)
+                            } else Modifier
+                            Box(Modifier.fillMaxSize().then(capture)) {
                                 HorizontalPager(
                                     state = pager,
                                     modifier = Modifier.fillMaxSize(),
                                     userScrollEnabled = !foodSelectionMode && !showAdd && !showDatePicker &&
                                         (pager.settledPage != 0 || selectedDate == LocalDate.now()),
                                 ) { page ->
-                                    when (page) {
-                                        0 -> TodayScreen(
-                                            viewModel = todayVm,
-                                            contentPadding = padding,
-                                            scrollBehavior = todayScroll,
-                                            listState = todayList,
-                                            addState = addState,
-                                            onCancelRecognition = addVm::cancelRecognition,
-                                            onRemovePendingDish = addVm::removeDish,
-                                            managementMode = false,
-                                            calendarExpanded = todayCalendarExpanded,
-                                            showDatePicker = showDatePicker,
-                                            palette = palette,
-                                            onShowDatePicker = { showDatePicker = true },
-                                            onDismissDatePicker = { showDatePicker = false },
-                                            selectionMode = foodSelectionMode,
-                                            selectedEntryIds = selectedFoodIds,
-                                            onSelectionChange = { selectedFoodIds = it },
-                                            showDeleteSelectionConfirm = showDeleteSelectedConfirm,
-                                            onDismissDeleteSelectionConfirm = { showDeleteSelectedConfirm = false },
-                                            onConfirmDeleteSelection = {
-                                                val ids = selectedFoodIds
-                                                showDeleteSelectedConfirm = false
-                                                selectedFoodIds = emptySet()
-                                                todayVm.deleteSelected(ids)
-                                            },
-                                            onAddClick = {
-                                                addVm.setTargetDate(selectedDate)
-                                                showAdd = true
-                                            },
-                                            cardCacheVersion = cardCacheVersion,
-                                        )
-                                        1 -> StatsScreen(
-                                            viewModel = statsVm,
-                                            contentPadding = padding,
-                                            scrollBehavior = statsScroll,
-                                            listState = statsList,
-                                            calendarExpanded = statsCalendarExpanded,
-                                            initialDay = assistantStatsDate,
-                                            palette = palette,
-                                        )
-                                        else -> AssistantScreen(
-                                            thread, addVm, planVm, appSettings, padding,
-                                            list = assistantList, covered = showAdd || selectedTab != 2,
-                                            scene = when {
-                                                selectedTab != 2 -> Modifier
-                                                blurGlassSupported -> Modifier.miuixLayerBackdrop(assistantBackdrop).then(scene)
-                                                else -> scene
-                                            },
-                                            headerScroll = assistantScroll.nestedScrollConnection,
-                                            stats = statsVm,
-                                            onStats = { day, month ->
-                                                assistantStatsDate = day
-                                                statsCalendarExpanded = month
-                                                statsList.requestScrollToItem(0)
-                                                tabScope.launch { pager.animateScrollToPage(1) }
-                                            },
-                                            onDishes = { session.openAssistantPage(context, null) },
-                                            onDetail = { session.openAssistantPage(context, it) },
-                                            onFood = { showAdd = true },
-                                        )
+                                    PageFrame(page, bottom) { padding, scene ->
+                                        when (page) {
+                                            0 -> TodayScreen(
+                                                viewModel = todayVm,
+                                                contentPadding = padding,
+                                                scrollBehavior = todayScroll,
+                                                listState = todayList,
+                                                addState = addState,
+                                                onCancelRecognition = addVm::cancelRecognition,
+                                                onRemovePendingDish = addVm::removeDish,
+                                                managementMode = false,
+                                                calendarExpanded = todayCalendarExpanded,
+                                                showDatePicker = showDatePicker,
+                                                palette = palette,
+                                                onShowDatePicker = { showDatePicker = true },
+                                                onDismissDatePicker = { showDatePicker = false },
+                                                selectionMode = foodSelectionMode,
+                                                selectedEntryIds = selectedFoodIds,
+                                                onSelectionChange = { selectedFoodIds = it },
+                                                showDeleteSelectionConfirm = showDeleteSelectedConfirm,
+                                                onDismissDeleteSelectionConfirm = { showDeleteSelectedConfirm = false },
+                                                onConfirmDeleteSelection = {
+                                                    val ids = selectedFoodIds
+                                                    showDeleteSelectedConfirm = false
+                                                    selectedFoodIds = emptySet()
+                                                    todayVm.deleteSelected(ids)
+                                                },
+                                                onAddClick = {
+                                                    addVm.setTargetDate(selectedDate)
+                                                    showAdd = true
+                                                },
+                                                cardCacheVersion = cardCacheVersion,
+                                            )
+                                            1 -> StatsScreen(
+                                                viewModel = statsVm,
+                                                contentPadding = padding,
+                                                scrollBehavior = statsScroll,
+                                                listState = statsList,
+                                                calendarExpanded = statsCalendarExpanded,
+                                                initialDay = assistantStatsDate,
+                                                palette = palette,
+                                            )
+                                            else -> AssistantScreen(
+                                                thread, addVm, planVm, appSettings, padding,
+                                                list = assistantList, covered = showAdd || selectedTab != 2,
+                                                scene = scene,
+                                                headerScroll = assistantScroll.nestedScrollConnection,
+                                                stats = statsVm,
+                                                onStats = { day, month ->
+                                                    assistantStatsDate = day
+                                                    statsCalendarExpanded = month
+                                                    statsList.requestScrollToItem(0)
+                                                    navigateToTab(1)
+                                                },
+                                                onDishes = { session.openAssistantPage(context, null) },
+                                                onDetail = { session.openAssistantPage(context, it) },
+                                                onFood = { showAdd = true },
+                                            )
+                                        }
                                     }
                                 }
                             }
