@@ -679,32 +679,8 @@ fun FoodAppRoot() {
                 }
             }
 
-            // Capture the full pager for fixed controls and each page separately for its header.
             @Composable
-            fun PageFrame(page: Int, bottom: PaddingValues, content: @Composable (PaddingValues, Modifier) -> Unit) {
-                val headerBackdrop = rememberLayerBackdrop()
-                val controls = rememberMiuixLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
-                val scene = if (blurGlassSupported) {
-                    Modifier.miuixLayerBackdrop(controls).layerBackdrop(headerBackdrop)
-                } else Modifier
-                CompositionLocalProvider(LocalGlassControlsBackdrop provides controls.takeIf { blurGlassSupported }) {
-                    Scaffold(
-                        modifier = Modifier.fillMaxSize(),
-                        topBar = { MainTopBar(page, headerBackdrop) },
-                    ) { insets ->
-                        val padding = PaddingValues(
-                            top = insets.calculateTopPadding(),
-                            bottom = bottom.calculateBottomPadding(),
-                        )
-                        Box(Modifier.fillMaxSize().then(if (page == 2) Modifier else scene)) {
-                            content(padding, if (page == 2) scene else Modifier)
-                        }
-                    }
-                }
-            }
-
-            @Composable
-            fun TopProgressiveBlur() {
+            fun TopProgressiveBlur(source: top.yukonga.miuix.kmp.blur.LayerBackdrop) {
                 if (progressiveBlurEnabled && appSettings.topGradientBlurEnabled) {
                     val statusBarHeight = androidx.compose.foundation.layout.WindowInsets.statusBars
                         .asPaddingValues()
@@ -729,7 +705,7 @@ fun FoodAppRoot() {
                                 )
                             }
                             .progressiveTextureBlur(
-                                backdrop = miuixBackdrop,
+                                backdrop = source,
                                 shape = RectangleShape,
                                 blurRadius = 24f,
                                 gradient = ProgressiveBlur.Top,
@@ -763,6 +739,31 @@ fun FoodAppRoot() {
                                 ),
                             ),
                     )
+                }
+            }
+
+            // Capture the full pager for fixed controls and each page separately for its header.
+            @Composable
+            fun PageFrame(page: Int, bottom: PaddingValues, content: @Composable (PaddingValues, Modifier) -> Unit) {
+                val headerBackdrop = rememberLayerBackdrop()
+                val controls = rememberMiuixLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
+                val scene = if (blurGlassSupported) {
+                    Modifier.miuixLayerBackdrop(controls).layerBackdrop(headerBackdrop)
+                } else Modifier
+                CompositionLocalProvider(LocalGlassControlsBackdrop provides controls.takeIf { blurGlassSupported }) {
+                    Scaffold(
+                        modifier = Modifier.fillMaxSize(),
+                        topBar = { MainTopBar(page, headerBackdrop) },
+                    ) { insets ->
+                        val padding = PaddingValues(
+                            top = insets.calculateTopPadding(),
+                            bottom = bottom.calculateBottomPadding(),
+                        )
+                        Box(Modifier.fillMaxSize().then(if (page == 2) Modifier else scene)) {
+                            content(padding, if (page == 2) scene else Modifier)
+                        }
+                        TopProgressiveBlur(controls)
+                    }
                 }
             }
 
@@ -906,7 +907,6 @@ fun FoodAppRoot() {
                             onPendingAddActionConsumed = { activity?.consumeShortcutAddAction() },
                         )
                     }
-                            TopProgressiveBlur()
                             AppUpdateDialog(
                                 show = showUpdateDialog,
                                 state = appUpdateState,
