@@ -226,6 +226,7 @@ fun TodayScreen(
                     expanded = calendarExpanded,
                     anchor = date,
                     daySwipeProgress = progress,
+                    animateSelection = true,
                     previewEpochDay = previewDate?.toEpochDay(),
                     canMoveNext = if (calendarExpanded) YearMonth.from(date) < YearMonth.now()
                         else date.plusDays(7 - date.dayOfWeek.value.toLong()) < LocalDate.now(),

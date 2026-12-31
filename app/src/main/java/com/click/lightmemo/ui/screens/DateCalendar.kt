@@ -42,6 +42,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
@@ -127,7 +128,7 @@ private fun WeekDateSelector(
     onSelect: (Long) -> Unit,
     month: YearMonth? = null,
     expansion: Float = 0f,
-    selectionWeight: (Long) -> Float,
+    selectionWeight: @Composable (Long) -> Float,
     dayMarks: CalendarDayMarks?,
 ) {
     Row(
@@ -140,7 +141,7 @@ private fun WeekDateSelector(
                 day = day,
                 target = day?.dateEpochDay?.let(targetForDate) ?: target,
                 selected = day?.dateEpochDay == selectedEpochDay,
-                selectionWeight = day?.dateEpochDay?.let(selectionWeight) ?: 0f,
+                selectionWeight = if (day == null) 0f else selectionWeight(day.dateEpochDay),
                 compact = false,
                 onSelect = onSelect,
                 modifier = Modifier.weight(1f).graphicsLayer {
@@ -164,6 +165,7 @@ internal fun DateCalendar(
     onMove: (Int) -> Unit,
     onSelect: (Long) -> Unit,
     daySwipeProgress: Float = 0f,
+    animateSelection: Boolean = false,
     previewEpochDay: Long? = null,
     canMovePrevious: Boolean = true,
     canMoveNext: Boolean = true,
@@ -211,12 +213,18 @@ internal fun DateCalendar(
     }
     val linkedOffset = if (crossesPeriod) -daySwipeProgress * width else 0f
     fun displayOffset() = offset + linkedOffset
-    val selectionWeight: (Long) -> Float = { epoch ->
-        when (epoch) {
+    val selectionWeight: @Composable (Long) -> Float = { epoch ->
+        val targetWeight = when (epoch) {
             selectedEpochDay -> 1f - abs(daySwipeProgress)
             previewEpochDay -> abs(daySwipeProgress)
             else -> 0f
         }
+        // Swipe frames already include the settling animation.
+        if (animateSelection && daySwipeProgress == 0f) {
+            androidx.compose.runtime.key(epoch) {
+                animateFloatAsState(targetWeight, tween(200), label = "dateSelection").value
+            }
+        } else targetWeight
     }
     Column(modifier.fillMaxWidth()) {
         header?.invoke(::settle, expansion)
@@ -315,7 +323,7 @@ private fun CalendarRows(
     targetForDate: (Long) -> Float = { target },
     expansion: Float,
     onSelect: (Long) -> Unit,
-    selectionWeight: (Long) -> Float,
+    selectionWeight: @Composable (Long) -> Float,
     dayMarks: CalendarDayMarks?,
 ) {
     val calendar = remember(anchor) { StatsCalendarLayout(anchor) }
@@ -379,7 +387,8 @@ private fun DayProgressItem(
         else dayMarks.selectableDates?.contains(day.dateEpochDay) != false
     val mark = dayMarks?.marks?.get(day.dateEpochDay)
     val weight = if (dayMarks?.selectMarkedDates == true && mark != null) 1f else selectionWeight
-    val contentColor = if (selected) MiuixTheme.colorScheme.onSurfaceContainer else MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val summary = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val selectedColor = MiuixTheme.colorScheme.onSurfaceContainer
 
     Column(
         modifier = modifier
@@ -415,7 +424,7 @@ private fun DayProgressItem(
         if (!planStyle) Text(
             text = WeekdayLabels[date.dayOfWeek.value % 7],
             style = MiuixTheme.textStyles.footnote2,
-            color = if (selected) contentColor else MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.55f),
+            color = lerp(summary.copy(alpha = 0.55f), selectedColor, weight),
             fontWeight = if (selected || isToday) FontWeight.Bold else FontWeight.Normal,
             maxLines = 1,
         )
@@ -428,7 +437,7 @@ private fun DayProgressItem(
             contentAlignment = Alignment.Center,
         ) {
             if (dayMarks == null) {
-                DayProgressRing(progress, selected, compact, Modifier.fillMaxSize())
+                DayProgressRing(progress, weight, compact, Modifier.fillMaxSize())
             } else if (mark != null) {
                 val color = primary
                 Canvas(Modifier.align(Alignment.BottomCenter).size(6.dp)) {
@@ -446,7 +455,8 @@ private fun DayProgressItem(
                 color = when {
                     planStyle && selectable && markColor == null && (weight > 0f || isToday) -> primary
                     planStyle && selectable -> MiuixTheme.colorScheme.onSurface
-                    selected -> MiuixTheme.colorScheme.onSurfaceContainer
+                    !planStyle -> lerp(summary.copy(alpha = if (selectable) 0.7f else 0.3f), selectedColor, weight)
+                    selected -> selectedColor
                     else -> MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = if (selectable) 0.7f else 0.3f)
                 },
                 fontWeight = if (selected || isToday) FontWeight.Bold else FontWeight.Medium,
@@ -458,12 +468,12 @@ private fun DayProgressItem(
 @Composable
 private fun DayProgressRing(
     progress: Float,
-    selected: Boolean,
+    weight: Float,
     compact: Boolean,
     modifier: Modifier,
 ) {
-    val trackColor = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = if (selected) 0.14f else 0.09f)
-    val foregroundColor = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = if (selected) 0.45f else 0.22f)
+    val trackColor = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.09f + 0.05f * weight)
+    val foregroundColor = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.22f + 0.23f * weight)
     Canvas(modifier) {
         val stroke = (if (compact) 5.dp else 6.dp).toPx()
         val inset = Offset(stroke / 2, stroke / 2)

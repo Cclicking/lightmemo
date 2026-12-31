@@ -175,6 +175,7 @@ fun StatsScreen(
         item {
             // DateCalendar owns its 16dp side margins so week/month pages can pull from the screen edge.
             DateCalendar(
+                animateSelection = true,
                 days = state.calendarDays,
                 target = state.target,
                 targetForDate = { state.targetSettings.targetsForDate(it).calories },
