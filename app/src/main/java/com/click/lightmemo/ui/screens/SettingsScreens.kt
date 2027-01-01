@@ -2,6 +2,7 @@ package com.click.lightmemo.ui.screens
 
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import com.click.lightmemo.ui.components.rememberBoundTextFieldState
+import android.content.res.AssetManager
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -49,6 +50,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -78,6 +80,7 @@ import com.click.lightmemo.ui.components.AnimatedOverlayDialog
 import com.click.lightmemo.ui.components.DropdownPref
 import com.click.lightmemo.ui.theme.FoodPaletteColors
 import com.click.lightmemo.ui.theme.toComposeColors
+import com.click.lightmemo.ui.secondary.AppUpdateActivity
 import com.click.lightmemo.ui.utils.overScrollVertical
 import com.click.lightmemo.viewmodel.AppUpdateUiState
 import com.click.lightmemo.viewmodel.AppUpdateViewModel
@@ -1059,32 +1062,12 @@ fun AboutScreen(
     contentPadding: PaddingValues,
     scrollBehavior: ScrollBehavior?,
     listState: LazyListState,
-    updateViewModel: AppUpdateViewModel,
 ) {
     val context = LocalContext.current
-    val updateState by updateViewModel.uiState.collectAsState()
-    var showUpdateDialog by remember { mutableStateOf(false) }
     var showLicense by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(updateState.available) {
-        showUpdateDialog = updateState.available != null
-    }
-    val packageInfo = remember {
-        runCatching {
-            context.packageManager.getPackageInfo(context.packageName, 0)
-        }.getOrNull()
-    }
-    val versionName = packageInfo?.versionName ?: "—"
     val githubUrl = "https://github.com/Cclicking/lightmemo"
     val feedbackUrl = "https://f.wps.cn/g/VMFqSZv8/"
     val authorUrl = "https://www.coolapk.com/u/1176902"
-    val appIcon = remember(context) {
-        runCatching {
-            context.packageManager
-                .getApplicationIcon(context.packageName)
-                .toBitmap(width = 192, height = 192)
-                .asImageBitmap()
-        }.getOrNull()
-    }
     val acknowledgements = remember {
         listOf(
             Acknowledgement(
@@ -1156,37 +1139,7 @@ fun AboutScreen(
     ) {
         item {
             Column {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 12.dp, bottom = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    appIcon?.let { icon ->
-                        Image(
-                            bitmap = icon,
-                            contentDescription = "轻食记",
-                            modifier = Modifier
-                                .size(72.dp)
-                                .clip(RoundedCornerShape(16.dp)),
-                        )
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = "轻食记",
-                        style = MiuixTheme.textStyles.title3,
-                        color = MiuixTheme.colorScheme.onSurface,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "v$versionName",
-                        style = MiuixTheme.textStyles.body2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-
+                AppVersionHeader()
                 Spacer(Modifier.height(20.dp))
                 SmallTitle(text = "本地统计", modifier = Modifier.offset(x = (-16).dp))
                 Card(cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
@@ -1222,25 +1175,10 @@ fun AboutScreen(
                             summary = "AGPL-3.0-only",
                             onClick = { showLicense = true },
                         )
-                        StatusRow(
+                        ArrowPreference(
                             title = "检查更新",
-                            summary = when {
-                                updateState.checking -> "正在检查最新版本"
-                                updateState.error != null -> updateState.error.orEmpty()
-                                updateState.available != null -> "发现新版本 ${updateState.available?.versionName}"
-                                else -> updateState.message
-                            },
-                            status = when {
-                                updateState.checking -> "检查中…"
-                                updateState.available != null -> "有更新"
-                                else -> null
-                            },
                             onClick = {
-                                if (updateState.available != null) {
-                                    showUpdateDialog = true
-                                } else {
-                                    updateViewModel.checkForUpdate()
-                                }
+                                context.startActivity(Intent(context, AppUpdateActivity::class.java))
                             },
                         )
                     }
@@ -1353,12 +1291,186 @@ fun AboutScreen(
             }
         }
     }
+}
 
-    AppUpdateDialog(
-        show = showUpdateDialog,
-        state = updateState,
-        onDismiss = { showUpdateDialog = false },
-    )
+@Composable
+private fun AppVersionHeader() {
+    val context = LocalContext.current
+    val packageInfo = remember {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0)
+        }.getOrNull()
+    }
+    val versionName = packageInfo?.versionName ?: "—"
+    val appIcon = remember(context) {
+        runCatching {
+            context.packageManager
+                .getApplicationIcon(context.packageName)
+                .toBitmap(width = 192, height = 192)
+                .asImageBitmap()
+        }.getOrNull()
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp, bottom = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        appIcon?.let { icon ->
+            Image(
+                bitmap = icon,
+                contentDescription = "轻食记",
+                modifier = Modifier
+                    .size(72.dp)
+                    .clip(RoundedCornerShape(16.dp)),
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = "轻食记",
+            style = MiuixTheme.textStyles.title3,
+            color = MiuixTheme.colorScheme.onSurface,
+            fontWeight = FontWeight.Medium,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "v$versionName",
+            style = MiuixTheme.textStyles.body2,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+private data class ReleaseNotes(val version: String, val changes: String)
+
+private object ChangelogCache {
+    @Volatile
+    var entries: List<ReleaseNotes>? = null
+        private set
+
+    @Synchronized
+    fun load(assets: AssetManager): List<ReleaseNotes> {
+        entries?.let { return it }
+        return assets.open("CHANGELOG.md").bufferedReader().use { reader ->
+            reader.readText().split(Regex("(?m)^## +")).drop(1).map { section ->
+                ReleaseNotes(
+                    version = section.substringBefore('\n').trim(),
+                    changes = section.substringAfter('\n').trim(),
+                )
+            }
+        }.also { entries = it }
+    }
+}
+
+@Composable
+fun AppUpdateScreen(
+    contentPadding: PaddingValues,
+    scrollBehavior: ScrollBehavior,
+    listState: LazyListState,
+    updateViewModel: AppUpdateViewModel,
+) {
+    val context = LocalContext.current
+    val updateState by updateViewModel.uiState.collectAsState()
+    val update = updateState.available
+    val releases by produceState(ChangelogCache.entries, context) {
+        if (value != null) return@produceState
+        value = withContext(Dispatchers.IO) {
+            try {
+                ChangelogCache.load(context.assets)
+            } catch (_: java.io.IOException) {
+                emptyList()
+            }
+        }
+    }
+
+    LaunchedEffect(updateState.error, updateState.message) {
+        val feedback = if (updateState.error != null) "检查更新失败，请稍后重试" else updateState.message
+        feedback?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+    }
+
+    val surface = MiuixTheme.colorScheme.surface
+    val bottomSpace = contentPadding.calculateBottomPadding() + 20.dp
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().overScrollVertical()
+                .nestedScroll(scrollBehavior.nestedScrollConnection),
+            state = listState,
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = contentPadding.calculateTopPadding(),
+                bottom = bottomSpace + 96.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item {
+                Column {
+                    AppVersionHeader()
+                    Spacer(Modifier.height(16.dp))
+                }
+            }
+            if (releases?.isEmpty() == true) {
+                item { Text("暂时无法读取更新日志") }
+            }
+            val history = releases.orEmpty()
+            val entries = if (update != null && update.releaseNotes.isNotBlank()) {
+                listOf(ReleaseNotes(update.versionName, update.releaseNotes)) + history
+            } else history
+            items(entries, key = { it.version }) { release ->
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 20.dp,
+                    insideMargin = PaddingValues(16.dp),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("v${release.version}", fontWeight = FontWeight.Medium)
+                        Text(
+                            text = release.changes,
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(
+            Modifier.align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(bottomSpace + 104.dp)
+                .background(
+                    Brush.verticalGradient(
+                        0f to surface.copy(alpha = 0f),
+                        0.55f to surface.copy(alpha = 0.72f),
+                        1f to surface.copy(alpha = 0.92f),
+                    ),
+                ),
+        )
+        Button(
+            modifier = Modifier.align(Alignment.BottomCenter)
+                .padding(bottom = bottomSpace)
+                .fillMaxWidth(0.72f),
+            colors = ButtonDefaults.buttonColorsPrimary(),
+            enabled = !updateState.checking,
+            onClick = {
+                if (update == null) {
+                    updateViewModel.checkForUpdate()
+                } else {
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.releaseUrl)))
+                    }.onFailure {
+                        Toast.makeText(context, "无法打开下载页面", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            },
+        ) {
+            Text(when {
+                updateState.checking -> "检查中…"
+                update != null -> "前往下载 v${update.versionName}"
+                else -> "检查更新"
+            })
+        }
+    }
 }
 
 @Composable
@@ -1390,20 +1502,6 @@ fun AppUpdateDialog(
                     )
                 }
             }
-            state.error?.let {
-                Text(
-                    text = it,
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.error,
-                )
-            }
-            state.message?.let {
-                Text(
-                    text = it,
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-            }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(
                     onClick = onDismiss,
@@ -1414,21 +1512,16 @@ fun AppUpdateDialog(
                 }
                 Button(
                     onClick = {
-                        runCatching {
-                            context.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse(update.releaseUrl)),
-                            )
-                        }.onSuccess {
-                            onDismiss()
-                        }.onFailure {
-                            Toast.makeText(context, "无法打开 Release 页面", Toast.LENGTH_SHORT).show()
-                        }
+                        context.startActivity(
+                            Intent(context, AppUpdateActivity::class.java)
+                                .putExtra(AppUpdateActivity.EXTRA_UPDATE, update),
+                        )
+                        onDismiss()
                     },
-                    enabled = update.releaseUrl.isNotBlank(),
                     modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.buttonColorsPrimary(),
                 ) {
-                    Text("前往下载")
+                    Text("查看更新")
                 }
             }
         }

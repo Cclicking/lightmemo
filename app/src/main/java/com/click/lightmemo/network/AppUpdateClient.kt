@@ -66,7 +66,7 @@ data class AppUpdate(
     val releaseName: String,
     val releaseNotes: String,
     val releaseUrl: String,
-)
+) : java.io.Serializable
 
 internal fun parseVersion(raw: String): String? {
     val cleaned = raw.trim().removePrefix("v").removePrefix("V")

@@ -216,6 +216,7 @@
         <activity android:name=".ui.secondary.HealthConnectSettingsActivity" android:exported="false" />
         <activity android:name=".ui.secondary.NotificationSettingsActivity" android:exported="false" />
         <activity android:name=".ui.secondary.DiagnosticsActivity" android:exported="false" />
+        <activity android:name=".ui.secondary.AppUpdateActivity" android:exported="false" />
         <activity android:name=".ui.secondary.AboutActivity" android:exported="false" />
         <activity android:name=".ui.secondary.SettingsHubActivity" android:exported="false" />
         <activity android:name=".ui.secondary.ManageFoodCardsActivity" android:exported="false" />

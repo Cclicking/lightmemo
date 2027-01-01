@@ -22,15 +22,13 @@ data class AppUpdateUiState(
     val error: String? = null,
 )
 
-class AppUpdateViewModel(app: Application) : AndroidViewModel(app) {
+class AppUpdateViewModel @JvmOverloads constructor(app: Application, initialUpdate: AppUpdate? = null) : AndroidViewModel(app) {
     private val client = AppUpdateClient()
-    private val _uiState = MutableStateFlow(AppUpdateUiState())
+    private val _uiState = MutableStateFlow(AppUpdateUiState(available = initialUpdate))
     val uiState: StateFlow<AppUpdateUiState> = _uiState.asStateFlow()
 
     init {
-        // Each activity gets its own ViewModel. Checking here keeps startup behavior
-        // consistent for both the main screen and the About screen.
-        checkForUpdate()
+        if (initialUpdate == null) checkForUpdate()
     }
 
     fun checkForUpdate() {

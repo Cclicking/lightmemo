@@ -25,15 +25,19 @@ fun localProp(key: String): String? =
 
 val appVersionName = "2.0.1"
 
-abstract class PrepareLicenseAssets : DefaultTask() {
+abstract class PrepareAboutAssets : DefaultTask() {
     @get:InputFile
     abstract val licenseFile: RegularFileProperty
+
+    @get:InputFile
+    abstract val changelogFile: RegularFileProperty
 
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
 
     @TaskAction
-    fun copyLicense() {
+    fun copyDocuments() {
+        changelogFile.get().asFile.copyTo(outputDir.file("CHANGELOG.md").get().asFile, overwrite = true)
         licenseFile.get().asFile.copyTo(outputDir.file("LICENSE").get().asFile, overwrite = true)
     }
 }
@@ -105,10 +109,11 @@ android {
 
 androidComponents {
     onVariants { variant ->
-        val assetsTask = tasks.register<PrepareLicenseAssets>("prepare${variant.name.replaceFirstChar { it.uppercase() }}LicenseAssets") {
+        val assetsTask = tasks.register<PrepareAboutAssets>("prepare${variant.name.replaceFirstChar { it.uppercase() }}AboutAssets") {
+            changelogFile.set(rootProject.layout.projectDirectory.file("docs/CHANGELOG.md"))
             licenseFile.set(rootProject.layout.projectDirectory.file("LICENSE"))
         }
-        variant.sources.assets?.addGeneratedSourceDirectory(assetsTask, PrepareLicenseAssets::outputDir)
+        variant.sources.assets?.addGeneratedSourceDirectory(assetsTask, PrepareAboutAssets::outputDir)
     }
 
     onVariants(selector().withBuildType("release")) { variant ->

@@ -40,7 +40,9 @@ import com.click.lightmemo.ui.components.TopBarTeachingBubble
 import com.click.lightmemo.ui.components.shouldShow
 import com.click.lightmemo.ui.components.teachingTips
 import com.click.lightmemo.ui.nav.SecondaryPageShell
+import com.click.lightmemo.network.AppUpdate
 import com.click.lightmemo.ui.screens.AboutScreen
+import com.click.lightmemo.ui.screens.AppUpdateScreen
 import com.click.lightmemo.ui.screens.ApiSettingsScreen
 import com.click.lightmemo.ui.screens.ApiConfigurationScreen
 import com.click.lightmemo.ui.screens.PromptSettingsScreen
@@ -494,8 +496,31 @@ class AboutActivity : SecondarySettingsActivity() {
         contentPadding: PaddingValues,
         scrollBehavior: SharedScrollBehavior,
     ) {
-        val updateVm: AppUpdateViewModel = viewModel()
-        AboutScreen(
+        AboutScreen(contentPadding, scrollBehavior, rememberLazyListState())
+    }
+}
+
+class AppUpdateActivity : SecondarySettingsActivity() {
+    companion object {
+        const val EXTRA_UPDATE = "com.click.lightmemo.UPDATE"
+    }
+
+    override val pageTitle = "检查更新"
+
+    @Composable
+    override fun PageContent(
+        settingsVm: SettingsViewModel,
+        backupVm: BackupViewModel,
+        contentPadding: PaddingValues,
+        scrollBehavior: SharedScrollBehavior,
+    ) {
+        val updateVm = viewModel<AppUpdateViewModel> {
+            val update = androidx.core.content.IntentCompat.getSerializableExtra(
+                intent, EXTRA_UPDATE, AppUpdate::class.java,
+            )
+            AppUpdateViewModel(application, update)
+        }
+        AppUpdateScreen(
             contentPadding = contentPadding,
             scrollBehavior = scrollBehavior,
             listState = rememberLazyListState(),
