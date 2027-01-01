@@ -544,8 +544,8 @@ private fun FoodCard(
         onClick = onClick,
         onLongPress = onLongPress,
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f).padding(end = 4.dp)) {
+        Box(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth()) {
                 Text(
                     entry.name,
                     style = MiuixTheme.textStyles.title4,
@@ -560,12 +560,10 @@ private fun FoodCard(
             }
             if (selectionMode) {
                 Checkbox(
+                    modifier = Modifier.align(Alignment.TopEnd),
                     state = if (selected) ToggleableState.On else ToggleableState.Off,
                     onClick = onToggleSelection,
                 )
-            } else if (!managementMode) {
-                // Reserve the checkbox width so long names keep the same line breaks.
-                Spacer(Modifier.width(26.dp))
             }
         }
         Spacer(Modifier.weight(1f))
