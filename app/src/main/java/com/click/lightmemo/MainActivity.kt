@@ -421,12 +421,6 @@ fun FoodAppRoot() {
                     Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                 }
             }
-            LaunchedEffect(Unit) {
-                todayVm.events.collect { message ->
-                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                }
-            }
-
             LaunchedEffect(appUpdateState.available) {
                 showUpdateDialog = appUpdateState.available != null
             }
@@ -786,6 +780,7 @@ fun FoodAppRoot() {
                                     PageFrame(page, bottom) { padding, scene ->
                                         when (page) {
                                             0 -> TodayScreen(
+                                                pageActive = pager.settledPage == 0 && !pager.isScrollInProgress && !showAdd,
                                                 viewModel = todayVm,
                                                 contentPadding = padding,
                                                 scrollBehavior = todayScroll,

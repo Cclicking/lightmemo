@@ -35,6 +35,16 @@ interface FoodLogDao {
     @Update
     suspend fun update(entity: FoodLogEntity): Int
 
+    @Query("SELECT EXISTS(SELECT 1 FROM food_logs WHERE dateEpochDay = :day AND mealType = :meal)")
+    suspend fun mealExists(day: Long, meal: String): Boolean
+
+    @Transaction
+    suspend fun recordSuggestion(logs: List<FoodLog>): List<FoodLog> {
+        val first = logs.first()
+        require(!mealExists(first.dateEpochDay, first.mealType.name)) { "该餐次已有记录" }
+        return applyChange(emptyList(), logs)
+    }
+
     @Transaction
     suspend fun applyChange(before: List<FoodLog>, after: List<FoodLog>): List<FoodLog> {
         val previous = before.associateBy { it.id }

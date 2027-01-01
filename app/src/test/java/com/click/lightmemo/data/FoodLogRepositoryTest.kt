@@ -41,6 +41,30 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class FoodLogRepositoryTest {
+    @Test fun boundedHistoryWithLargeDatabase() = withRepository { repo ->
+        val base = log().copy(mealMinuteOfDay = 720)
+        val day = base.dateEpochDay
+        var size = 0
+        for (total in listOf(10000, 50000)) {
+            while (size < total) {
+                repo.insertAll(List(1000) {
+                    val index = size + it
+                    base.copy(dateEpochDay = day - 1 - index / 15, name = "食物${index % 15}")
+                })
+                size += 1000
+            }
+            val timings = List(7) {
+                val start = System.nanoTime()
+                val recent = repo.readRange(day - 30, day)
+                val loaded = System.nanoTime()
+                assertEquals(450, recent.size)
+                assertEquals(1, com.click.lightmemo.domain.habitualMeals(recent, day).size)
+                (loaded - start) / 1e6 to (System.nanoTime() - loaded) / 1e6
+            }
+            println("$total median database ms=${timings.map { it.first }.sorted()[3]} algorithm ms=${timings.map { it.second }.sorted()[3]}")
+        }
+    }
+
     @get:Rule val folder = TemporaryFolder()
 
     private fun log(name: String = "米饭") = FoodLog(
@@ -64,6 +88,18 @@ class FoodLogRepositoryTest {
         } finally {
             db.close()
         }
+    }
+
+    @Test fun suggestionIsAtomicAndReversible() = withRepository { repo ->
+        val meal = listOf(log(), log("牛奶"))
+        val saved = repo.recordSuggestion(meal)
+        try {
+            repo.recordSuggestion(meal)
+            fail("duplicate meal")
+        } catch (_: IllegalArgumentException) {}
+        assertEquals(saved, repo.readAll())
+        repo.applyChange(saved, emptyList())
+        assertEquals(0, repo.readAll().size)
     }
 
     @Test fun assistantChangesAreReversibleAndRejectStaleSnapshots() = withRepository { repo ->

@@ -733,7 +733,7 @@ fun AppearanceSettingsScreen(
 
                 Spacer(Modifier.height(FieldToTitleSpacing))
                 SmallTitle(
-                    text = "视觉效果",
+                    text = "首页",
                     modifier = Modifier.offset(x = (-16).dp),
                 )
                 Spacer(Modifier.height(TitleToFieldSpacing))
@@ -748,6 +748,24 @@ fun AppearanceSettingsScreen(
                         title = "显示餐次热量",
                         summary = "在首页餐次标题右侧显示热量",
                     )
+                    SwitchPreference(
+                        checked = settings.mealSuggestions,
+                        onCheckedChange = viewModel::setMealSuggestions,
+                        title = "猜你想记",
+                        summary = "根据历史饮食记录推荐常吃的餐食",
+                    )
+                }
+                Spacer(Modifier.height(FieldToTitleSpacing))
+                SmallTitle(
+                    text = "视觉效果",
+                    modifier = Modifier.offset(x = (-16).dp),
+                )
+                Spacer(Modifier.height(TitleToFieldSpacing))
+                Card(
+                    cornerRadius = 20.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                    insideMargin = PaddingValues(0.dp),
+                ) {
                     SwitchPreference(
                         checked = settings.glassEffectsEnabled,
                         onCheckedChange = { viewModel.setGlassEffectsEnabled(it) },

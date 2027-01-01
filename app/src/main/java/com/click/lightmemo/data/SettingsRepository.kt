@@ -98,6 +98,7 @@ data class AppSettings(
     val colorSeed: Long = ColorThemePreset.MULTICOLOR.seedColor,
     val colorHarmony: Float = 1f,
     val showMealCalories: Boolean = false,
+    val mealSuggestions: Boolean = true,
     /** 总开关：默认关闭玻璃特效，避免弱 GPU/模拟器冷启动首帧 ANR */
     val glassEffectsEnabled: Boolean = false,
     val topGradientBlurEnabled: Boolean = false,
@@ -369,6 +370,7 @@ class SettingsRepository(
             put("colorSeed", current.colorSeed)
             put("colorHarmony", current.colorHarmony.toDouble())
             put("showMealCalories", current.showMealCalories)
+            put("mealSuggestions", current.mealSuggestions)
             put("glassEffectsEnabled", current.glassEffectsEnabled)
             put("topGradientBlurEnabled", current.topGradientBlurEnabled)
             put("topGradientBlurRangeDp", current.topGradientBlurRangeDp)
@@ -504,6 +506,9 @@ class SettingsRepository(
             prefs[Keys.SHOW_MEAL_CALORIES] = settingsJsonObject.optBoolean(
                 "showMealCalories", defaults.showMealCalories,
             )
+            prefs[Keys.MEAL_SUGGESTIONS] = settingsJsonObject.optBoolean(
+                "mealSuggestions", defaults.mealSuggestions,
+            )
             prefs[Keys.TOP_GRADIENT_BLUR] = settingsJsonObject.optBoolean(
                 "topGradientBlurEnabled",
                 defaults.topGradientBlurEnabled,
@@ -573,6 +578,7 @@ class SettingsRepository(
         val COLOR_HARMONY = floatPreferencesKey("color_harmony")
         val GLASS_EFFECTS = booleanPreferencesKey("glass_effects_enabled")
         val SHOW_MEAL_CALORIES = booleanPreferencesKey("show_meal_calories")
+        val MEAL_SUGGESTIONS = booleanPreferencesKey("meal_suggestions")
         val TOP_GRADIENT_BLUR = booleanPreferencesKey("top_gradient_blur_enabled")
         val TOP_GRADIENT_BLUR_RANGE = intPreferencesKey("top_gradient_blur_range_dp")
         val SAVE_PHOTOS_TO_GALLERY = booleanPreferencesKey("save_photos_to_gallery")
@@ -664,6 +670,7 @@ class SettingsRepository(
             colorHarmony = prefs[Keys.COLOR_HARMONY] ?: 1f,
             glassEffectsEnabled = prefs[Keys.GLASS_EFFECTS] ?: false,
             showMealCalories = prefs[Keys.SHOW_MEAL_CALORIES] ?: false,
+            mealSuggestions = prefs[Keys.MEAL_SUGGESTIONS] ?: true,
             topGradientBlurEnabled = prefs[Keys.TOP_GRADIENT_BLUR] ?: false,
             topGradientBlurRangeDp = (prefs[Keys.TOP_GRADIENT_BLUR_RANGE] ?: 72).coerceIn(0, 240),
             savePhotosToGallery = prefs[Keys.SAVE_PHOTOS_TO_GALLERY] ?: true,
@@ -1030,6 +1037,9 @@ class SettingsRepository(
 
     suspend fun updateShowMealCalories(value: Boolean) {
         store.edit { it[Keys.SHOW_MEAL_CALORIES] = value }
+    }
+    suspend fun updateMealSuggestions(value: Boolean) {
+        store.edit { it[Keys.MEAL_SUGGESTIONS] = value }
     }
 
     suspend fun updateTopGradientBlurEnabled(value: Boolean) {
