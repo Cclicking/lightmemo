@@ -15,6 +15,8 @@ import java.time.YearMonth
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -326,27 +328,36 @@ class StatsViewModel(app: Application) : AndroidViewModel(app) {
         )
     }.distinctUntilChanged()
 
+    // Period changes do not invalidate all-time frequencies. Recency changes at midnight.
+    private val history = combine(repo.allLogs(), currentDateFlow(), ::summarizeHistory)
+
+    private val periodLogs = window.flatMapLatest { w ->
+        repo.logsInRange(w.from, w.to).map { logs -> w to logs }
+    }
+
     val uiState: StateFlow<StatsUiState> = combine(
-        window.flatMapLatest { w -> repo.logsInRange(w.from, w.to) },
-        window,
+        periodLogs,
         settingsRepo.settings,
         settingsRepo.foodPresets,
-        repo.allLogs(),
-    ) { logs, w, settings, foodPresets, allLogs ->
-        summarize(logs, w, settings, foodPresets, allLogs)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StatsUiState())
+        history,
+    ) { (w, logs), settings, foodPresets, history ->
+        summarize(logs, w, settings, foodPresets, history)
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), StatsUiState())
 
     internal suspend fun assistantSnapshot(start: LocalDate, end: LocalDate, today: LocalDate): Pair<StatsUiState, List<FoodLog>> {
         val window = StatsWindow(start.toEpochDay(), end.toEpochDay(), start, end, today)
         val logs = repo.allLogs().first()
         check(readError.value == null)
-        val state = summarize(logs, window, settingsRepo.settings.first(), settingsRepo.foodPresets.first(), logs)
+        val state = withContext(Dispatchers.Default) {
+            summarize(logs, window, settingsRepo.settings.first(), settingsRepo.foodPresets.first(), summarizeHistory(logs, today))
+        }
         return state to logs.filter { it.dateEpochDay in window.from..minOf(window.to, today.toEpochDay()) }
     }
 
     private fun summarize(
         logs: List<FoodLog>, w: StatsWindow, settings: com.click.lightmemo.data.AppSettings,
-        foodPresets: List<PresetFood>, allLogs: List<FoodLog>,
+        foodPresets: List<PresetFood>, history: FoodHistory,
     ): StatsUiState {
         val start = w.periodStart
         val end = w.periodEnd
@@ -399,33 +410,6 @@ class StatsViewModel(app: Application) : AndroidViewModel(app) {
             .asSequence()
             .filter { it.dateEpochDay == today.toEpochDay() }
             .fold(Nutrition()) { acc, item -> acc + item.nutrition }
-        val recordedFoods = allLogs
-            .asSequence()
-            .filter { it.name.isNotBlank() }
-            .groupBy { it.name.trim() }
-            .mapNotNull { (name, entries) ->
-                val latest = entries.maxByOrNull { it.createdAtMillis } ?: return@mapNotNull null
-                PresetFood(
-                    id = "recorded:$name",
-                    name = name,
-                    defaultGrams = latest.grams.coerceAtLeast(1.0),
-                    portionLabel = "历史记录",
-                    nutrition = latest.nutrition,
-                    components = latest.components,
-                )
-            }
-        val foodFrequency = allLogs
-            .asSequence()
-            .filter { it.name.isNotBlank() }
-            .groupingBy { it.name.trim() }
-            .eachCount()
-        val recentFoodCutoff = today.minusDays(14).toEpochDay()
-        val recentFoodNames = allLogs
-            .asSequence()
-            .filter { it.dateEpochDay in recentFoodCutoff..today.toEpochDay() }
-            .map { it.name.trim() }
-            .filter { it.isNotBlank() }
-            .toSet()
         val historicalTargets = logged.map { settings.targetsForDate(it.dateEpochDay) }
         val todayTargets = settings.targetsForDate(today.toEpochDay())
         val averageTargets = if (historicalTargets.isEmpty()) todayTargets else com.click.lightmemo.data.DailyTargets(
@@ -446,12 +430,10 @@ class StatsViewModel(app: Application) : AndroidViewModel(app) {
                 .times(1.0 / logged.size.coerceAtLeast(1)),
             todayNutrition = todayNutrition,
             foodPresets = foodPresets,
-            recordedFoods = recordedFoods,
-            foodFrequency = foodFrequency,
-            foodMealFrequency = allLogs.groupBy { it.mealType }.mapValues { (_, entries) ->
-                entries.groupingBy { normalizeFoodName(it.name) }.eachCount()
-            },
-            recentFoodNames = recentFoodNames,
+            recordedFoods = history.recordedFoods,
+            foodFrequency = history.foodFrequency,
+            foodMealFrequency = history.foodMealFrequency,
+            recentFoodNames = history.recentFoodNames,
             mealCalories = mealCalories,
             maxKcal = daily.maxOfOrNull { it.total.caloriesKcal } ?: 0.0,
             mealTiming = mealTiming,
@@ -624,3 +606,48 @@ internal fun currentDateFlow() = flow {
         delay(30_000)
     }
 }.distinctUntilChanged()
+
+internal data class FoodHistory(
+    val recordedFoods: List<PresetFood>,
+    val foodFrequency: Map<String, Int>,
+    val foodMealFrequency: Map<MealType, Map<String, Int>>,
+    val recentFoodNames: Set<String>,
+)
+
+internal fun summarizeHistory(allLogs: List<FoodLog>, today: LocalDate): FoodHistory {
+    val recordedFoods = allLogs
+        .asSequence()
+        .filter { it.name.isNotBlank() }
+        .groupBy { it.name.trim() }
+        .mapNotNull { (name, entries) ->
+            val latest = entries.maxByOrNull { it.createdAtMillis } ?: return@mapNotNull null
+            PresetFood(
+                id = "recorded:$name",
+                name = name,
+                defaultGrams = latest.grams.coerceAtLeast(1.0),
+                portionLabel = "历史记录",
+                nutrition = latest.nutrition,
+                components = latest.components,
+            )
+        }
+    val foodFrequency = allLogs
+        .asSequence()
+        .filter { it.name.isNotBlank() }
+        .groupingBy { it.name.trim() }
+        .eachCount()
+    val recentFoodCutoff = today.minusDays(14).toEpochDay()
+    val recentFoodNames = allLogs
+        .asSequence()
+        .filter { it.dateEpochDay in recentFoodCutoff..today.toEpochDay() }
+        .map { it.name.trim() }
+        .filter { it.isNotBlank() }
+        .toSet()
+    return FoodHistory(
+        recordedFoods = recordedFoods,
+        foodFrequency = foodFrequency,
+        foodMealFrequency = allLogs.groupBy { it.mealType }.mapValues { (_, entries) ->
+            entries.groupingBy { normalizeFoodName(it.name) }.eachCount()
+        },
+        recentFoodNames = recentFoodNames,
+    )
+}

@@ -818,6 +818,7 @@ fun FoodAppRoot() {
                                             )
                                             1 -> StatsScreen(
                                                 viewModel = statsVm,
+                                                active = pager.targetPage == page || pager.settledPage == page || draggingTab,
                                                 contentPadding = padding,
                                                 scrollBehavior = statsScroll,
                                                 listState = statsList,

@@ -104,6 +104,7 @@ private fun monthHeatmapDays(
 @Composable
 fun StatsScreen(
     viewModel: StatsViewModel,
+    active: Boolean,
     contentPadding: PaddingValues,
     scrollBehavior: ScrollBehavior?,
     listState: LazyListState,
@@ -111,19 +112,34 @@ fun StatsScreen(
     palette: FoodPaletteColors = FoodPaletteColors.Default,
     initialDay: Long? = null,
 ) {
-    val state by viewModel.uiState.collectAsState()
-    val expenditure by viewModel.calorieExpenditure.collectAsState()
-    androidx.lifecycle.compose.LifecycleResumeEffect(viewModel) {
-        viewModel.refreshCalorieExpenditure()
-        onPauseOrDispose { }
-    }
-    val readError by viewModel.readError.collectAsState()
+    // A programmatic jump between Today and Assistant only needs a snapshot.
+    val state = if (active) viewModel.uiState.collectAsState().value else viewModel.uiState.value
+    val readError = if (active) viewModel.readError.collectAsState().value else viewModel.readError.value
     var selectedEpochDay by rememberSaveable { mutableLongStateOf(initialDay ?: LocalDate.now().toEpochDay()) }
     var anchorEpochDay by rememberSaveable { mutableLongStateOf(initialDay ?: LocalDate.now().toEpochDay()) }
     var dailyHeatmapMode by rememberSaveable { mutableStateOf(DailyHeatmapMode.CALORIES) }
+    if (!active && state.daily.isEmpty()) {
+        Column(Modifier.padding(contentPadding).padding(horizontal = 16.dp)) {
+            for (height in listOf(100, 220, 160)) {
+                Box(
+                    Modifier.fillMaxWidth().padding(vertical = 6.dp).height(height.dp)
+                        .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.05f), RoundedCornerShape(20.dp))
+                )
+            }
+        }
+        return
+    }
+    if (active) {
+        androidx.lifecycle.compose.LifecycleResumeEffect(viewModel) {
+            viewModel.refreshCalorieExpenditure()
+            onPauseOrDispose { }
+        }
+    }
     val anchor = LocalDate.ofEpochDay(anchorEpochDay)
     val selectedDay = state.daily.firstOrNull { it.dateEpochDay == selectedEpochDay }
-    val monthlyHeatmapDays = monthHeatmapDays(state.calendarDays, anchor)
+    val monthlyHeatmapDays = remember(state.calendarDays, YearMonth.from(anchor)) {
+        monthHeatmapDays(state.calendarDays, anchor)
+    }
     val selectedHeatmapDay = monthlyHeatmapDays.firstOrNull { it.dateEpochDay == selectedEpochDay }
     val periodStart = if (calendarExpanded) anchor.withDayOfMonth(1)
         else anchor.minusDays(anchor.dayOfWeek.value.toLong() - 1)
@@ -140,8 +156,8 @@ fun StatsScreen(
     LaunchedEffect(calendarExpanded) {
         if (!calendarExpanded) anchorEpochDay = selectedEpochDay
     }
-    LaunchedEffect(periodStart, periodEnd) {
-        viewModel.setPeriod(periodStart, periodEnd)
+    LaunchedEffect(active, periodStart, periodEnd) {
+        if (active) viewModel.setPeriod(periodStart, periodEnd)
     }
     fun movePeriod(direction: Int) {
         val next = if (calendarExpanded) anchor.plusMonths(direction.toLong())
@@ -235,7 +251,8 @@ fun StatsScreen(
                     StatsCard.CALORIE_BALANCE.id -> {
                         CalorieBalanceCard(
                             state = state,
-                            expenditure = expenditure,
+                            expenditure = if (active) viewModel.calorieExpenditure.collectAsState().value
+                                else viewModel.calorieExpenditure.value,
                             selectedEpochDay = selectedEpochDay,
                             onSelect = { selectedEpochDay = it },
                             onRefresh = viewModel::refreshCalorieExpenditure,
