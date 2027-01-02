@@ -1,6 +1,9 @@
 package com.click.lightmemo.viewmodel
 
 import android.app.Application
+import com.click.lightmemo.domain.MealSuggestion
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.delay
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.click.lightmemo.FoodApp
@@ -12,7 +15,6 @@ import com.click.lightmemo.domain.Nutrition
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.YearMonth
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
@@ -24,11 +26,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.catch
@@ -46,9 +46,17 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.withContext
 
+// Each notification owns exactly one reversible transaction, even for a multi-select action.
+internal class TodayUndo(
+    val message: String,
+    val before: List<FoodLog>,
+    val after: List<FoodLog>,
+)
+
 data class TodayUiState(
     val date: LocalDate = LocalDate.now(),
     val entries: List<FoodLog> = emptyList(),
+    val historyReady: Boolean = false,
     val entriesByDate: Map<Long, List<FoodLog>> = emptyMap(),
     val targetSettings: com.click.lightmemo.data.AppSettings = com.click.lightmemo.data.AppSettings(),
     val target: Float = 1800f,
@@ -70,12 +78,10 @@ class TodayViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _date = MutableStateFlow(LocalDate.now())
     val date: StateFlow<LocalDate> = _date
-    val deletedEntries = MutableStateFlow<List<FoodLog>>(emptyList())
+    private val pendingUndo = MutableStateFlow<TodayUndo?>(null)
+    internal val undo: StateFlow<TodayUndo?> = pendingUndo
     val operationError = MutableStateFlow<String?>(null)
     val busy = MutableStateFlow(false)
-    private val eventChannel = Channel<String>(Channel.BUFFERED)
-    val events = eventChannel.receiveAsFlow()
-
     init {
         viewModelScope.launch {
             var previous = LocalDate.now()
@@ -89,7 +95,7 @@ class TodayViewModel(app: Application) : AndroidViewModel(app) {
     /** Window covering day-swipe neighbors and adjacent calendar pages (±1 month). */
     private val logWindow = combine(_date, currentDateFlow()) { date, today ->
         val monthStart = YearMonth.from(date).minusMonths(1).atDay(1)
-        val from = monthStart.toEpochDay()
+        val from = minOf(monthStart.toEpochDay(), date.minusDays(30).toEpochDay())
         val to = minOf(
             today.toEpochDay(),
             YearMonth.from(date).plusMonths(1).atEndOfMonth().toEpochDay(),
@@ -98,16 +104,17 @@ class TodayViewModel(app: Application) : AndroidViewModel(app) {
     }.distinctUntilChanged()
 
     val uiState: StateFlow<TodayUiState> = combine(
-        logWindow.flatMapLatest { (from, to) -> repo.logsInRange(from, to) },
+        logWindow.flatMapLatest { (from, to) -> repo.logsInRange(from, to).map { Triple(from, to, it) } },
         settingsRepo.settings,
         _date,
-    ) { logs, settings, date ->
+    ) { (from, to, logs), settings, date ->
         val entries = logs.filter { it.dateEpochDay == date.toEpochDay() }
         val targets = settings.targetsForDate(date.toEpochDay())
         TodayUiState(
             targetSettings = settings,
             date = date,
             entries = entries,
+            historyReady = from <= date.toEpochDay() - 30 && to >= date.toEpochDay(),
             entriesByDate = logs.groupBy { it.dateEpochDay },
             target = targets.calories,
             proteinTarget = targets.proteinG,
@@ -125,19 +132,18 @@ class TodayViewModel(app: Application) : AndroidViewModel(app) {
         _date.value = date
     }
 
-    fun delete(id: Long) {
-        perform {
-            repo.deleteById(id)?.let { deleted -> deletedEntries.update { it + deleted } }
-        }
-    }
+    fun delete(id: Long) = deleteSelected(listOf(id))
 
     fun deleteSelected(ids: Collection<Long>) {
-        val selectedIds = ids.toSet()
+        val selectedIds = ids.distinct()
         if (selectedIds.isEmpty()) return
         perform {
-            selectedIds.forEach { id ->
-                repo.deleteById(id)?.let { deleted -> deletedEntries.update { it + deleted } }
-            }
+            val deleted = selectedIds.mapNotNull { repo.getById(it) }
+            if (deleted.isEmpty()) return@perform
+            repo.applyChange(deleted, emptyList())
+            val message = deleted.singleOrNull()?.let { "已删除「${it.name}」" }
+                ?: "已删除 ${deleted.size} 项食物"
+            offerUndo(TodayUndo(message, deleted, emptyList()))
         }
     }
 
@@ -160,18 +166,24 @@ class TodayViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
             if (copies.isNotEmpty()) {
-                repo.insertAll(copies)
-                eventChannel.trySend("已再记一次 ${copies.size} 项食物")
+                val saved = repo.applyChange(emptyList(), copies)
+                offerUndo(TodayUndo("已再记一次 ${saved.size} 项食物", emptyList(), saved))
             }
         }
     }
 
-    fun undoDelete() {
-        perform {
-            val entry = deletedEntries.value.lastOrNull() ?: return@perform
-            repo.restore(entry)
-            deletedEntries.update { it.filterNot { item -> item.id == entry.id } }
+    private fun offerUndo(action: TodayUndo) {
+        pendingUndo.value = action
+        viewModelScope.launch {
+            delay(10_000)
+            pendingUndo.compareAndSet(action, null)
         }
+    }
+
+    internal fun undoAction(action: TodayUndo) = perform {
+        if (pendingUndo.value !== action) return@perform
+        repo.applyChange(action.after, action.before)
+        pendingUndo.compareAndSet(action, null)
     }
 
     fun update(entry: FoodLog, onSaved: () -> Unit) {
@@ -197,6 +209,30 @@ class TodayViewModel(app: Application) : AndroidViewModel(app) {
                 operationError.value = e.message ?: "操作失败，请重试"
             } finally {
                 withContext(Dispatchers.Main.immediate) { busy.value = false }
+            }
+        }
+    }
+
+    internal val suggestions = MealSuggestions(app)
+
+    internal fun disableSuggestions() = perform { settingsRepo.updateMealSuggestions(false) }
+
+    internal fun recordMeal(item: MealSuggestion) = perform {
+        val minute = LocalTime.now().toSecondOfDay() / 60
+        if (item.day != LocalDate.now().toEpochDay() || item.distance(minute) > 60 ||
+            !uiState.value.targetSettings.mealSuggestions) return@perform
+        val timestamp = System.currentTimeMillis()
+        val saved = repo.recordSuggestion(item.foods.map {
+            it.copy(dateEpochDay = item.day, mealMinuteOfDay = minute, createdAtMillis = timestamp)
+        })
+        offerUndo(TodayUndo("已记录${item.meal.label}", emptyList(), saved))
+        // A direct tap is explicit evidence even when it takes less than three seconds.
+        viewModelScope.launch {
+            try {
+                suggestions.expose(item, timestamp, saved.minOf { it.id } - 1)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                android.util.Log.w("MealSuggestions", "Unable to persist acceptance", e)
             }
         }
     }

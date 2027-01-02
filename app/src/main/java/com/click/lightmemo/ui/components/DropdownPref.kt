@@ -64,7 +64,6 @@ fun DropdownPref(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val useGlass = glassControlsEnabled()
-    val backdrop = LocalGlassControlsBackdrop.current.takeIf { glassControlsMaterialEnabled() }
     val anchor = rememberGlassPopupAnchor()
     var anchorBounds by remember { mutableStateOf(Rect.Zero) }
     var expanded by remember { mutableStateOf(false) }
@@ -142,52 +141,67 @@ fun DropdownPref(
     )
 
     if (useGlass && validItems.isNotEmpty()) {
-        val popupVisible = remember { mutableStateOf(false) }
-        // Match the dropdown's spring so its host survives until the exit has settled.
-        val progress by animateFloatAsState(
-            targetValue = if (expanded) 1f else 0f,
-            animationSpec = GlassMotion.arcBounds(expanded),
-            label = "settingsDropdownHost",
-        )
-        LaunchedEffect(expanded, progress > 0.0001f) {
-            popupVisible.value = expanded || progress > 0.0001f
+        TextGlassMenu(anchor, anchorBounds, expanded, { expanded = false }, items, selectedIndex, maxHeight, onSelectedIndexChange)
+    }
+}
+
+@Composable
+internal fun TextGlassMenu(
+    anchor: top.yukonga.miuix.kmp.glass.GlassPopupAnchor,
+    anchorBounds: Rect,
+    expanded: Boolean,
+    dismiss: () -> Unit,
+    items: List<String>,
+    selectedIndex: Int = -1,
+    maxHeight: Dp? = null,
+    onSelectedIndexChange: (Int) -> Unit,
+) {
+    val backdrop = LocalGlassControlsBackdrop.current.takeIf { glassControlsMaterialEnabled() }
+    val popupVisible = remember { mutableStateOf(false) }
+    // Match the dropdown's spring so its host survives until the exit has settled.
+    val progress by animateFloatAsState(
+        targetValue = if (expanded) 1f else 0f,
+        animationSpec = GlassMotion.arcBounds(expanded),
+        label = "settingsDropdownHost",
+    )
+    LaunchedEffect(expanded, progress > 0.0001f) {
+        popupVisible.value = expanded || progress > 0.0001f
+    }
+    PopupLayout(
+        visible = popupVisible,
+        enterTransition = EnterTransition.None,
+        exitTransition = ExitTransition.None,
+        enableWindowDim = false,
+        enableBackHandler = false,
+        renderInRootScaffold = true,
+    ) {
+        // PopupLayout composes its content only after opening. Start the Glass animation
+        // from closed, instead of initializing animateFloatAsState at its expanded target.
+        var entered by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            withFrameNanos { }
+            entered = true
         }
-        PopupLayout(
-            visible = popupVisible,
-            enterTransition = EnterTransition.None,
-            exitTransition = ExitTransition.None,
-            enableWindowDim = false,
-            enableBackHandler = false,
-            renderInRootScaffold = true,
-        ) {
-            // PopupLayout composes its content only after opening. Start the Glass animation
-            // from closed, instead of initializing animateFloatAsState at its expanded target.
-            var entered by remember { mutableStateOf(false) }
-            LaunchedEffect(Unit) {
-                withFrameNanos { }
-                entered = true
-            }
-            Box(Modifier.fillMaxSize()) {
-                GlassDropdownPopup(
-                    show = entered && expanded,
-                    onDismissRequest = { expanded = false },
-                    anchorBounds = anchorBounds,
-                    anchor = anchor,
-                    backdrop = backdrop,
-                    sizing = GlassPopupSizing().let { defaults ->
-                        maxHeight?.let { defaults.copy(maxHeight = it) } ?: defaults
-                    },
-                ) {
-                    items.forEachIndexed { index, label ->
-                        GlassPopupItem(
-                            text = label,
-                            selected = index == selectedIndex,
-                            onClick = {
-                                expanded = false
-                                onSelectedIndexChange(index)
-                            },
-                        )
-                    }
+        Box(Modifier.fillMaxSize()) {
+            GlassDropdownPopup(
+                show = entered && expanded,
+                onDismissRequest = { dismiss() },
+                anchorBounds = anchorBounds,
+                anchor = anchor,
+                backdrop = backdrop,
+                sizing = GlassPopupSizing().let { defaults ->
+                    maxHeight?.let { defaults.copy(maxHeight = it) } ?: defaults
+                },
+            ) {
+                items.forEachIndexed { index, label ->
+                    GlassPopupItem(
+                        text = label,
+                        selected = index == selectedIndex,
+                        onClick = {
+                            dismiss()
+                            onSelectedIndexChange(index)
+                        },
+                    )
                 }
             }
         }

@@ -6,6 +6,7 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 
 // Existing app controls accept ImageVector. Convert each symbol only on first use.
 internal object AppSymbols {
+    val Undo by lazy { MiuixIcons.Symbol.Undo.toImageVector() }
     val AddCircle by lazy { MiuixIcons.Symbol.AddCircle.toImageVector() }
     val ArrowDown by lazy { MiuixIcons.Symbol.ArrowDown.toImageVector() }
     val Add by lazy { MiuixIcons.Symbol.Add.toImageVector() }

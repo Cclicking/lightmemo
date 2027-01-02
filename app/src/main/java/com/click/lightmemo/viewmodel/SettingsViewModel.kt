@@ -196,6 +196,8 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         repo.updateGlassEffectsEnabled(value)
     }
 
+    fun setMealSuggestions(value: Boolean) = saveSetting { repo.updateMealSuggestions(value) }
+
     fun setShowMealCalories(value: Boolean) = saveSetting {
         repo.updateShowMealCalories(value)
     }

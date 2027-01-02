@@ -39,6 +39,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import com.click.lightmemo.ui.components.glassControlsMaterialEnabled
 import com.click.lightmemo.domain.FoodLog
 import com.click.lightmemo.domain.MealType
 import com.click.lightmemo.domain.Nutrition
@@ -98,11 +101,11 @@ fun TodayScreen(
     onManagementDraftChange: (FoodLog) -> Unit = {},
     cardCacheVersion: Int = 0,
     onCancelRecognition: () -> Unit = {},
+    pageActive: Boolean = true,
     onRemovePendingDish: (String) -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsState()
     val date by viewModel.date.collectAsState()
-    val deleted by viewModel.deletedEntries.collectAsState()
     val busy by viewModel.busy.collectAsState()
     val operationError by viewModel.operationError.collectAsState()
     val readError by viewModel.readError.collectAsState()
@@ -190,8 +193,15 @@ fun TodayScreen(
                 contentPadding.calculateBottomPadding() -
                 with(LocalDensity.current) { dateHeightPx.toDp() }
             ).coerceAtLeast(0.dp)
+        // Only sample the list, never the floating notification itself.
+        val pendingUndo by viewModel.undo.collectAsState()
+        val toastBackdrop = if (pendingUndo != null && state.targetSettings.glassEffectsEnabled && glassControlsMaterialEnabled()) {
+            rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
+        } else null
         LazyColumn(
-            modifier = Modifier.fillMaxSize().overScrollVertical()
+            modifier = Modifier.fillMaxSize()
+                .then(if (toastBackdrop != null) Modifier.layerBackdrop(toastBackdrop) else Modifier)
+                .overScrollVertical()
             .then(if (scrollBehavior != null) Modifier.nestedScroll(scrollBehavior.nestedScrollConnection) else Modifier),
         state = listState,
         contentPadding = PaddingValues(
@@ -200,13 +210,6 @@ fun TodayScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (deleted.isNotEmpty()) {
-            item {
-                Button(onClick = viewModel::undoDelete, enabled = !busy, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                    Text("已删除「${deleted.last().name}」 · 撤销")
-                }
-            }
-        }
         operationError?.let { message -> item { Text(message, modifier = Modifier.padding(horizontal = 16.dp)) } }
         readError?.let { message -> item { Text(message, modifier = Modifier.padding(horizontal = 16.dp)) } }
         item(key = "date") {
@@ -278,6 +281,17 @@ fun TodayScreen(
 
                     val pendingForDate = addState.targetDateEpochDay == displayedDate.toEpochDay()
                     val pendingStep = addState.step as? AddStep.Review
+                    val pending = pendingForDate && (addState.recognizing || pendingStep != null)
+                    if (direction == 0 && displayedDate == LocalDate.now() && !managementMode) {
+                        MealSuggestionSlot(
+                            viewModel, state, listState, pageEntries.isEmpty() && !pending,
+                            if (pending) addState.mealType else null,
+                            pageActive && !selectionMode && !showDatePicker && !addState.saving,
+                            contentPadding,
+                        )
+                    } else if (pageEntries.isEmpty() && !pending) {
+                        EmptyMealCard()
+                    }
                     MealType.entries.forEach { meal ->
                         val saved = pageEntries.filter { it.mealType == meal }
                         val recognizingHere = pendingForDate && addState.recognizing && addState.mealType == meal
@@ -391,22 +405,16 @@ fun TodayScreen(
                             }
                         }
                     }
-
-                    if (pageEntries.isEmpty() && (!pendingForDate || (!addState.recognizing && pendingStep == null))) {
-                        Card(cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(24.dp)) {
-                            Text("还没有记录", style = MiuixTheme.textStyles.title4)
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                text = "拍照识别或手动添加一餐，开始统计热量",
-                                style = MiuixTheme.textStyles.subtitle,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                        }
-                    }
                 }
             }
         }
         }
+        TodayUndoToast(
+            viewModel, toastBackdrop,
+            Modifier.align(Alignment.BottomCenter)
+                .padding(bottom = contentPadding.calculateBottomPadding() + 16.dp)
+                .padding(horizontal = 24.dp),
+        )
     }
 }
 
@@ -544,8 +552,8 @@ private fun FoodCard(
         onClick = onClick,
         onLongPress = onLongPress,
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f).padding(end = 4.dp)) {
+        Box(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth()) {
                 Text(
                     entry.name,
                     style = MiuixTheme.textStyles.title4,
@@ -560,12 +568,10 @@ private fun FoodCard(
             }
             if (selectionMode) {
                 Checkbox(
+                    modifier = Modifier.align(Alignment.TopEnd),
                     state = if (selected) ToggleableState.On else ToggleableState.Off,
                     onClick = onToggleSelection,
                 )
-            } else if (!managementMode) {
-                // Reserve the checkbox width so long names keep the same line breaks.
-                Spacer(Modifier.width(26.dp))
             }
         }
         Spacer(Modifier.weight(1f))
@@ -858,7 +864,7 @@ private fun DeleteSelectedFoodOverlay(
     AnimatedOverlayDialog(
         show = show,
         title = "删除选中食物？",
-        summary = "将删除 $count 张食物卡片，删除后可使用撤销恢复。",
+        summary = "将删除 $count 张食物卡片，删除后可通过底部提示撤回。",
         onDismissRequest = onDismiss,
     ) {
         Row(
