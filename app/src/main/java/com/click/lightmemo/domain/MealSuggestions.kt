@@ -80,6 +80,39 @@ private fun FoodLog.portion(weight: Double): FoodLog {
         })
 }
 
+// Older logs sometimes carry only a creation timestamp. Never use the time of a later backfill.
+private fun FoodLog.withMealTime(): FoodLog? {
+    if (mealMinuteOfDay != null) return this
+    val created = java.time.Instant.ofEpochMilli(createdAtMillis).atZone(java.time.ZoneId.systemDefault())
+    if (created.toLocalDate().toEpochDay() != dateEpochDay) return null
+    return copy(mealMinuteOfDay = created.hour * 60 + created.minute)
+}
+
+private fun occasions(rows: List<FoodLog>, snack: Boolean): List<List<FoodLog>> {
+    val timed = rows.map { it.withMealTime() ?: return emptyList() }.sortedBy { it.mealMinuteOfDay }
+    val groups = mutableListOf<MutableList<FoodLog>>()
+    for (row in timed) {
+        val last = groups.lastOrNull()
+        if (last == null || row.mealMinuteOfDay!! - last.first().mealMinuteOfDay!! > 60) {
+            if (!snack && last != null) return emptyList()
+            groups.add(mutableListOf(row))
+        } else last.add(row)
+    }
+    return groups.filter { it.all(FoodLog::reliable) }.map { it.sortedBy(FoodLog::signature) }
+}
+
+private fun List<FoodLog>.energy() = sumOf { it.nutrition.caloriesKcal }
+private fun List<FoodLog>.minute() = map { it.mealMinuteOfDay!!.toDouble() }.median().toInt()
+
+private fun stableSamples(rows: List<List<FoodLog>>, gate: Gate): List<List<FoodLog>> {
+    val kcal = rows.map { it.energy() }.median()
+    val grams = rows.first().indices.map { i -> rows.map { it[i].grams }.median() }
+    return rows.filter { sample ->
+        abs(sample.energy() - kcal) <= kcal * gate.kcal &&
+            sample.indices.all { abs(sample[it].grams - grams[it]) <= grams[it] * gate.grams }
+    }
+}
+
 internal fun habitualMeals(logs: List<FoodLog>, today: Long): List<MealSuggestion> = buildList {
     val weekend = LocalDate.ofEpochDay(today).dayOfWeek.value >= 6
     val history = logs.filter { it.dateEpochDay in today - 30 until today }
@@ -91,11 +124,16 @@ internal fun habitualMeals(logs: List<FoodLog>, today: Long): List<MealSuggestio
         }
         val days = entries.groupBy { it.dateEpochDay }
         if (days.size < gate.days) continue
-        val meals = days.values.filter { rows ->
-            val times = rows.mapNotNull { it.mealMinuteOfDay }
-            times.size == rows.size && times.max() - times.min() <= 60 && rows.all { it.reliable() }
-        }.map { it.sortedBy(FoodLog::signature) }
-        for ((signature, samples) in meals.groupBy { rows -> rows.map(FoodLog::signature) }) {
+        val meals = days.values.flatMap { occasions(it, meal == MealType.SNACK) }
+        for ((signature, matches) in meals.groupBy { rows -> rows.map(FoodLog::signature) }) {
+            // Repeated snacks on one day count once. Choose a real, frequently observed time
+            // instead of averaging a morning and an evening habit into a fictitious afternoon.
+            val byDate = matches.groupBy { it.first().dateEpochDay }
+            if (byDate.size < gate.days) continue
+            val centers = byDate.values.map { it.first().minute() }
+            val center = centers.maxBy { time -> centers.count { abs(it - time) <= 60 } }
+            val daily = byDate.values.map { group -> group.minBy { abs(it.minute() - center) } }
+            val samples = stableSamples(daily, gate)
             val share = samples.size.toDouble() / days.size
             if (samples.size < gate.days || share < gate.share) continue
             val dates = samples.map { it.first().dateEpochDay }
@@ -104,7 +142,9 @@ internal fun habitualMeals(logs: List<FoodLog>, today: Long): List<MealSuggestio
             val latest = samples.maxBy { it.first().dateEpochDay }
             val weights = latest.indices.map { i -> samples.map { it[i].grams } }
             if (!weights.all { it.stable(gate.grams) }) continue
-            val minute = samples.map { rows -> rows.map { it.mealMinuteOfDay!!.toDouble() }.median() }.median().toInt()
+            val times = samples.map { it.minute() }
+            val typical = times.map { it.toDouble() }.median().toInt()
+            val minute = if (times.any { abs(it - typical) <= 60 }) typical else center
             val similarDays = dates.count { (LocalDate.ofEpochDay(it).dayOfWeek.value >= 6) == weekend }
             val base = 35 * share + 25 * (1 - (today - dates.max()) / 30.0) + 15.0 * similarDays / samples.size
             add(MealSuggestion("$meal:$signature", today, latest.mapIndexed { i, food ->

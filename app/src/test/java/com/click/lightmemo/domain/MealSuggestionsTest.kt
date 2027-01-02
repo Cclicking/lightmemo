@@ -24,6 +24,35 @@ class MealSuggestionsTest {
         assertEquals(1, habitualMeals(history + List(50000) { egg.copy(dateEpochDay = 10) }, 100).size)
     }
 
+    @Test fun breakfastOutlierDoesNotInvalidateFiveStableDays() {
+        val unusual = listOf(egg.copy(grams = 180.0), milk).map { it.copy(dateEpochDay = 94) }
+        val typical = habitualMeals(history + unusual, 100).single()
+        assertEquals(450, typical.minute)
+        assertTrue(typical.foods.all { it.grams == 100.0 })
+        assertTrue(habitualMeals(history.drop(2) + unusual, 100).isEmpty())
+    }
+
+    @Test fun separateSnackOccasionsDoNotInflateFrequencyOrEraseAfternoonHabit() {
+        val snacks = (95L..99L).flatMap { date ->
+            listOf(egg.copy(name = "晨间$date", mealMinuteOfDay = 600), milk.copy(mealMinuteOfDay = 930))
+                .map { it.copy(dateEpochDay = date, mealType = MealType.SNACK) }
+        }
+        val snack = habitualMeals(snacks, 100).single()
+        assertEquals(930, snack.minute)
+        assertEquals(listOf("牛奶"), snack.names)
+        val repeated = snacks.drop(2).map { it.copy(name = "牛奶") }
+        assertTrue(habitualMeals(repeated, 100).isEmpty())
+    }
+
+    @Test fun sameDayCreationCanRecoverMissingMealTime() {
+        val logs = history.map {
+            val created = java.time.LocalDate.ofEpochDay(it.dateEpochDay).atTime(8, 30)
+                .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+            it.copy(mealMinuteOfDay = null, createdAtMillis = created)
+        }
+        assertEquals(510, habitualMeals(logs, 100).single().minute)
+    }
+
     @Test fun ignoreOtherMealsAndAmbiguousEvidence() {
         listOf(emptyList(), listOf(other.copy(mealType = MealType.DINNER)),
             listOf(other.copy(dateEpochDay = 99)), listOf(other.copy(id = 10)),

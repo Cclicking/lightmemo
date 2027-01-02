@@ -30,7 +30,6 @@ import androidx.lifecycle.compose.currentStateAsState
 import com.click.lightmemo.domain.*
 import com.click.lightmemo.ui.components.*
 import com.click.lightmemo.viewmodel.*
-import java.time.LocalDate
 import kotlin.math.roundToInt
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
@@ -56,26 +55,25 @@ internal fun MealSuggestionSlot(
 ) {
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val focused = active && lifecycle == Lifecycle.State.RESUMED && LocalWindowInfo.current.isWindowFocused
-    val enabled = state.targetSettings.mealSuggestions && state.historyReady && state.date == LocalDate.now()
+    val clock by vm.currentMinute.collectAsState()
+    val enabled = state.targetSettings.mealSuggestions && state.historyReady && state.date == clock.toLocalDate()
     var choices by remember(vm, enabled, state.date) { mutableStateOf(if (enabled) vm.suggestions.cachedForToday() else emptyList()) }
     var refresh by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val undo by vm.undo.collectAsState()
     val busy by vm.busy.collectAsState()
-    LaunchedEffect(enabled, focused, state.entriesByDate, refresh) {
+    LaunchedEffect(enabled, focused, state.entriesByDate, refresh, clock) {
         if (!enabled || !focused) return@LaunchedEffect
-        while (isActive) {
-            val result = try {
-                withContext(Dispatchers.Default) { vm.suggestions.candidates(state.entriesByDate) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                emptyList()
-            }
-            snapshotFlow { list.isScrollInProgress }.first { !it }
-            choices = result
-            delay(60_000)
+        val result = try {
+            withContext(Dispatchers.Default) { vm.suggestions.candidates(state.entriesByDate, clock) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("MealSuggestions", "Unable to load meal suggestions", e)
+            emptyList()
         }
+        snapshotFlow { list.isScrollInProgress }.first { !it }
+        choices = result
     }
     val current = choices.firstOrNull()?.takeIf { item ->
         item.meal != pending && state.entries.none { it.mealType == item.meal } &&

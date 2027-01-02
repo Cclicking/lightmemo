@@ -105,6 +105,13 @@ class MealCardRenderTest {
         }
         capture("with-record")
         assertEquals(choice, vm.suggestions.cachedForToday().first())
+        val clock = LocalDate.ofEpochDay(today).atStartOfDay().plusMinutes(minute.toLong())
+        vm.refreshClock(clock.withHour((clock.hour + 6) % 24))
+        capture("outside-window")
+        assertTrue(vm.suggestions.cachedForToday().isEmpty())
+        vm.refreshClock(clock)
+        capture("back-in-window")
+        assertEquals(choice, vm.suggestions.cachedForToday().first())
         val looper = Shadows.shadowOf(Looper.getMainLooper())
         fun press(x: Float, y: Float, duration: Long) {
             val start = SystemClock.uptimeMillis()

@@ -14,6 +14,7 @@ import com.click.lightmemo.domain.MealType
 import com.click.lightmemo.domain.Nutrition
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.LocalDateTime
 import java.time.YearMonth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -80,18 +81,23 @@ class TodayViewModel(app: Application) : AndroidViewModel(app) {
     internal val undo: StateFlow<TodayUndo?> = pendingUndo
     val operationError = MutableStateFlow<String?>(null)
     val busy = MutableStateFlow(false)
+    private val clock = MutableStateFlow(LocalDateTime.now().withSecond(0).withNano(0))
+    internal val currentMinute: StateFlow<LocalDateTime> = clock
+
+    internal fun refreshClock(now: LocalDateTime = LocalDateTime.now()) {
+        val previous = clock.value.toLocalDate()
+        clock.value = now.withSecond(0).withNano(0)
+        if (_date.value == previous) _date.value = now.toLocalDate()
+    }
+
     init {
         viewModelScope.launch {
-            var previous = LocalDate.now()
-            currentDateFlow().collect { current ->
-                if (_date.value == previous) _date.value = current
-                previous = current
-            }
+            currentDateFlow().collect { refreshClock() }
         }
     }
 
     /** Window covering day-swipe neighbors and adjacent calendar pages (±1 month). */
-    private val logWindow = combine(_date, currentDateFlow()) { date, today ->
+    private val logWindow = combine(_date, clock.map { it.toLocalDate() }.distinctUntilChanged()) { date, today ->
         val monthStart = YearMonth.from(date).minusMonths(1).atDay(1)
         val from = minOf(monthStart.toEpochDay(), date.minusDays(30).toEpochDay())
         val to = minOf(

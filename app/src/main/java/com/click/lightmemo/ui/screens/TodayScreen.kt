@@ -1,6 +1,10 @@
 package com.click.lightmemo.ui.screens
 
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -110,6 +114,24 @@ fun TodayScreen(
     val operationError by viewModel.operationError.collectAsState()
     val readError by viewModel.readError.collectAsState()
     val context = LocalContext.current
+    LifecycleResumeEffect(viewModel, context) {
+        viewModel.refreshClock()
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = viewModel.refreshClock()
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            addAction(Intent.ACTION_DATE_CHANGED)
+            addAction(Intent.ACTION_TIME_TICK)
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            context.registerReceiver(receiver, filter)
+        }
+        onPauseOrDispose { context.unregisterReceiver(receiver) }
+    }
     var selectedEntry by remember { mutableStateOf<FoodLog?>(null) }
     var deleteEntry by remember { mutableStateOf<FoodLog?>(null) }
     var showDetail by remember { mutableStateOf(false) }
@@ -283,7 +305,8 @@ fun TodayScreen(
                     val pendingStep = addState.step as? AddStep.Review
                     val pending = pendingForDate && (addState.recognizing || pendingStep != null)
                     if (direction == 0 && displayedDate == LocalDate.now() && !managementMode) {
-                        MealSuggestionSlot(
+                        // Do not mount an empty card until Room has answered for this day.
+                        if (state.historyReady && state.date == displayedDate) MealSuggestionSlot(
                             viewModel, state, listState, pageEntries.isEmpty() && !pending,
                             if (pending) addState.mealType else null,
                             pageActive && !selectionMode && !showDatePicker && !addState.saving,

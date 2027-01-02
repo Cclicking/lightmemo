@@ -7,6 +7,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.click.lightmemo.domain.*
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.LocalDateTime
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
@@ -59,9 +60,11 @@ internal class MealSuggestions(private val context: Context) {
         if (next != null) chosen[item.meal] = next else chosen.remove(item.meal)
     }
 
-    suspend fun candidates(entries: Map<Long, List<FoodLog>>): List<MealSuggestion> = mutex.withLock {
-        val today = LocalDate.now().toEpochDay()
-        val now = LocalTime.now().toSecondOfDay() / 60
+    suspend fun candidates(
+        entries: Map<Long, List<FoodLog>>, clock: LocalDateTime,
+    ): List<MealSuggestion> = mutex.withLock {
+        val today = clock.toLocalDate().toEpochDay()
+        val now = clock.toLocalTime().toSecondOfDay() / 60
         val history = (today - 30 until today).flatMap { entries[it].orEmpty() }
         if (day != today || feedback == null) {
             update({ _, f -> f.settle(today, history) })
@@ -74,12 +77,9 @@ internal class MealSuggestions(private val context: Context) {
         }
         val taken = entries[today].orEmpty().map { it.mealType }.toSet()
         val scores = feedback.orEmpty()
-        val active = patterns.groupBy { it.meal }.mapValues { (meal, options) ->
-            options.find { it.key == chosen[meal] || scores[it.key]?.exposure?.day == today }
-        }
         val ranked = patterns.filter {
             val f = scores[it.key] ?: MealFeedback()
-            (active[it.meal]?.distance(now) ?: 0) <= 60 && !f.blocked && today >= f.resumeDay && it.meal !in taken && it.distance(now) <= 60
+            !f.blocked && today >= f.resumeDay && it.meal !in taken && it.distance(now) <= 60
         }.sortedByDescending {
             val f = scores[it.key] ?: MealFeedback()
             it.baseScore + 15 * (1 - it.distance(now) / 60.0) + 10.0 * (f.hits + 1) / (f.trials + 2)
