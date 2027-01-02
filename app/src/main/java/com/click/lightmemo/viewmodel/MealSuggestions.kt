@@ -48,7 +48,7 @@ internal class MealSuggestions(private val context: Context) {
     suspend fun expose(item: MealSuggestion, since: Long, lastId: Long) = mutex.withLock {
         update({ key, f ->
             if (key != item.key || f.exposure != null || f.blocked) f
-            else f.copy(exposure = Exposure(item.day, item.meal, item.names, since, lastId))
+            else f.copy(exposure = Exposure(item.day, item.meal, item.names, since, lastId, item.minute))
         }, item.key)
     }
 
@@ -75,11 +75,12 @@ internal class MealSuggestions(private val context: Context) {
             previous = history
             day = today
         }
-        val taken = entries[today].orEmpty().map { it.mealType }.toSet()
+        val recorded = entries[today].orEmpty()
         val scores = feedback.orEmpty()
-        val ranked = patterns.filter {
+        val available = patterns.filter { !it.conflicts(recorded) && it.distance(now) <= 60 }
+        val ranked = available.filter {
             val f = scores[it.key] ?: MealFeedback()
-            !f.blocked && today >= f.resumeDay && it.meal !in taken && it.distance(now) <= 60
+            !f.blocked && today >= f.resumeDay
         }.sortedByDescending {
             val f = scores[it.key] ?: MealFeedback()
             it.baseScore + 15 * (1 - it.distance(now) / 60.0) + 10.0 * (f.hits + 1) / (f.trials + 2)

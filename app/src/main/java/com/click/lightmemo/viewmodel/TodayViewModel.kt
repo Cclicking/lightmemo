@@ -228,7 +228,7 @@ class TodayViewModel(app: Application) : AndroidViewModel(app) {
         val timestamp = System.currentTimeMillis()
         val saved = repo.recordSuggestion(item.foods.map {
             it.copy(dateEpochDay = item.day, mealMinuteOfDay = minute, createdAtMillis = timestamp)
-        })
+        }, item.minute)
         offerUndo(TodayUndo("已记录${item.meal.label}", emptyList(), saved))
         // A direct tap is explicit evidence even when it takes less than three seconds.
         viewModelScope.launch {

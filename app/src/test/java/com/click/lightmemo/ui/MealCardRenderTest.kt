@@ -44,8 +44,11 @@ class MealCardRenderTest {
         val minute = LocalTime.now().toSecondOfDay() / 60
         val foods = listOf("鸡蛋" to Nutrition(150.0, 13.0, 1.0, 10.0), "纯牛奶" to Nutrition(125.0, 7.0, 10.0, 6.0), "全麦面包" to Nutrition(140.0, 5.0, 27.0, 2.0))
         runBlocking {
-            app.foodLogRepository.insertAll((1..11).flatMap { n ->
-                if (n % 2 == 0) return@flatMap listOf(FoodLog(name = "燕麦粥", mealType = MealType.BREAKFAST,
+            val weekend = LocalDate.ofEpochDay(today).dayOfWeek.value >= 6
+            val offsets = (1..30).filter { (LocalDate.ofEpochDay(today - it).dayOfWeek.value >= 6) == weekend }
+                .take(if (weekend) 8 else 11)
+            app.foodLogRepository.insertAll(offsets.flatMapIndexed { index, n ->
+                if (index % 2 == 1) return@flatMapIndexed listOf(FoodLog(name = "燕麦粥", mealType = MealType.BREAKFAST,
                     grams = 250.0, nutrition = Nutrition(210.0, 7.0, 36.0, 4.0), dateEpochDay = today - n, mealMinuteOfDay = (minute + 45) % 1440))
 
                 foods.map { (name, kcal) -> FoodLog(name = name, mealType = MealType.BREAKFAST, grams = when (name) { "鸡蛋" -> 100.0; "纯牛奶" -> 250.0; else -> 60.0 },

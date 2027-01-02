@@ -30,6 +30,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
@@ -88,6 +89,15 @@ class FoodLogRepositoryTest {
         } finally {
             db.close()
         }
+    }
+
+    @Test fun separateSnacksCanBeSavedWithoutDuplicates() = withRepository { repo ->
+        val apple = log("苹果").copy(mealType = MealType.SNACK, mealMinuteOfDay = 900)
+        val milk = apple.copy(name = "牛奶", mealMinuteOfDay = 1350)
+        repo.recordSuggestion(listOf(apple))
+        repo.recordSuggestion(listOf(milk))
+        assertTrue(runCatching { repo.recordSuggestion(listOf(milk)) }.exceptionOrNull() is IllegalArgumentException)
+        assertEquals(2, repo.readAll().size)
     }
 
     @Test fun suggestionIsAtomicAndReversible() = withRepository { repo ->

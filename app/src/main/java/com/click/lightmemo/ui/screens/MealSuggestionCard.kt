@@ -76,8 +76,8 @@ internal fun MealSuggestionSlot(
         choices = result
     }
     val current = choices.firstOrNull()?.takeIf { item ->
-        item.meal != pending && state.entries.none { it.mealType == item.meal } &&
-            undo?.after.orEmpty().none { it.mealType == item.meal && it.dateEpochDay == item.day }
+        item.meal != pending && !item.conflicts(state.entries) &&
+            !item.conflicts(undo?.after.orEmpty())
     }
     val density = LocalDensity.current
     val top = with(density) { padding.calculateTopPadding().toPx() }

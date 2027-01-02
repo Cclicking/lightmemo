@@ -7,6 +7,8 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
 import com.click.lightmemo.domain.FoodLog
+import com.click.lightmemo.domain.conflictsWithSuggestion
+import com.click.lightmemo.domain.normalizeFoodName
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -35,13 +37,16 @@ interface FoodLogDao {
     @Update
     suspend fun update(entity: FoodLogEntity): Int
 
-    @Query("SELECT EXISTS(SELECT 1 FROM food_logs WHERE dateEpochDay = :day AND mealType = :meal)")
-    suspend fun mealExists(day: Long, meal: String): Boolean
+    @Query("SELECT * FROM food_logs WHERE dateEpochDay = :day AND mealType = :meal")
+    suspend fun mealRows(day: Long, meal: String): List<FoodLogEntity>
 
     @Transaction
-    suspend fun recordSuggestion(logs: List<FoodLog>): List<FoodLog> {
+    suspend fun recordSuggestion(logs: List<FoodLog>, minute: Int): List<FoodLog> {
         val first = logs.first()
-        require(!mealExists(first.dateEpochDay, first.mealType.name)) { "该餐次已有记录" }
+        val names = logs.map { normalizeFoodName(it.name) }
+        require(mealRows(first.dateEpochDay, first.mealType.name).none {
+            it.toDomain().conflictsWithSuggestion(first.dateEpochDay, first.mealType, names, minute)
+        }) { "该餐次已有记录" }
         return applyChange(emptyList(), logs)
     }
 

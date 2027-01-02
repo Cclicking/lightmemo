@@ -90,10 +90,10 @@ class FoodLogRepository(
         return@withContext dao.insertAll(entities)
     }
 
-    internal suspend fun recordSuggestion(logs: List<FoodLog>) = withContext(Dispatchers.IO) {
+    internal suspend fun recordSuggestion(logs: List<FoodLog>, minute: Int = logs.first().mealMinuteOfDay ?: 0) = withContext(Dispatchers.IO) {
         ensureMigrated()
         logs.forEach { it.validate() }
-        dao.recordSuggestion(logs)
+        dao.recordSuggestion(logs, minute)
     }
 
     internal suspend fun applyChange(before: List<FoodLog>, after: List<FoodLog>): List<FoodLog> =
